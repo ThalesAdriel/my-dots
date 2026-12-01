@@ -11,16 +11,16 @@ stamp="$(date '+%Y-%m-%d_%H.%M.%S').png"
 case "$mode" in
   region)
     file="$shots/$stamp"
-    hyprshot -s -m region --freeze --filename "$stamp" --output-folder "$shots"
+    hyprshot -s -m region --freeze --filename "$stamp" --output-folder "$shots" || true
     ;;
   region-edit)
     file="$shots/$stamp"
-    hyprshot -s -m region --freeze --filename "$stamp" --output-folder "$shots" -- "$scripts/screenshot_edit.sh"
+    hyprshot -s -m region --freeze --filename "$stamp" --output-folder "$shots" -- "$scripts/screenshot_edit.sh" || true
     exit 0
     ;;
   output)
     file="$shots/$stamp"
-    hyprshot -s -m output --freeze --filename "$stamp" --output-folder "$shots"
+    hyprshot -s -m output --freeze --filename "$stamp" --output-folder "$shots" || true
     ;;
   all)
     file="$shots/Screenshot_$stamp"
