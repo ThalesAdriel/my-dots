@@ -16,8 +16,10 @@ Scope {
     property string openedOn: ""
     property bool rendered: false
     property bool expanded: false
+    property bool openedByHover: false
 
     readonly property bool isLeft: ShelfService.position === "left"
+    readonly property bool sharesEdgeWithPlank: PlankService.enabled && PlankService.position === ShelfService.position
     readonly property bool shouldBeOpen: ShelfService.enabled && ShelfService.open
 
     function syncScreen(): void {
@@ -31,14 +33,17 @@ Scope {
     }
 
     function closeShelf(): void {
+        scope.openedByHover = false;
         ShelfService.closeShelf();
     }
 
     function toggleShelf(): void {
-        if (ShelfService.open)
+        if (ShelfService.open) {
             scope.closeShelf();
-        else
+        } else {
+            scope.openedByHover = false;
             scope.openShelf();
+        }
     }
 
     function targetScreen(): var {
@@ -77,6 +82,7 @@ Scope {
             openTimer.restart();
         } else {
             openTimer.stop();
+            scope.openedByHover = false;
             scope.expanded = false;
             if (scope.rendered)
                 closeTimer.restart();
@@ -113,6 +119,7 @@ Scope {
         }
 
         function open(): void {
+            scope.openedByHover = false;
             scope.openShelf();
         }
 
@@ -121,6 +128,7 @@ Scope {
         }
 
         function parkClipboard(): void {
+            scope.openedByHover = false;
             scope.openShelf();
             ShelfService.parkClipboard();
         }
@@ -164,6 +172,7 @@ Scope {
             onEntered: drag => {
                 if (drag.hasUrls || drag.hasText || drag.hasHtml) {
                     drag.acceptProposedAction();
+                    scope.openedByHover = false;
                     scope.openShelf();
                 }
             }
@@ -171,8 +180,62 @@ Scope {
             onDropped: drop => {
                 if (ShelfService.addDrop(drop)) {
                     drop.acceptProposedAction();
+                    scope.openedByHover = false;
                     scope.openShelf();
                 }
+            }
+        }
+    }
+
+    // Thin 3px edge hover sensor (only active when showOnHover is enabled and Shelf has items).
+    // If Plank shares the same vertical screen edge, restricted to the top 35% so it never conflicts with Plank.
+    PanelWindow {
+        id: edgeHoverSensor
+
+        screen: scope.targetScreen()
+
+        anchors {
+            left: scope.isLeft
+            right: !scope.isLeft
+            top: true
+            bottom: !scope.sharesEdgeWithPlank
+        }
+
+        margins {
+            top: Theme.barHeight + 24
+            bottom: scope.sharesEdgeWithPlank ? 0 : 24
+        }
+
+        WlrLayershell.namespace: "qsbar"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        implicitWidth: 3
+        implicitHeight: scope.sharesEdgeWithPlank ? Math.max(120, Math.round(((edgeHoverSensor.screen ? edgeHoverSensor.screen.height : 1080) - Theme.barHeight - 24) * 0.35)) : 1
+        exclusiveZone: 0
+        color: "transparent"
+        visible: ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0 && !scope.rendered
+
+        Timer {
+            id: hoverOpenTimer
+
+            interval: 140
+            onTriggered: {
+                if (edgeHover.hovered && ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0 && !ShelfService.open) {
+                    scope.openedByHover = true;
+                    scope.openShelf();
+                }
+            }
+        }
+
+        HoverHandler {
+            id: edgeHover
+
+            onHoveredChanged: {
+                if (hovered)
+                    hoverOpenTimer.restart();
+                else
+                    hoverOpenTimer.stop();
             }
         }
     }
@@ -250,6 +313,27 @@ Scope {
                     Behavior on border.color {
                         ColorAnimation {
                             duration: Theme.durationFast
+                        }
+                    }
+
+                    Timer {
+                        id: hoverCloseTimer
+
+                        interval: 320
+                        onTriggered: {
+                            if (scope.openedByHover && !panelHover.hovered && !dropArea.containsDrag)
+                                scope.closeShelf();
+                        }
+                    }
+
+                    HoverHandler {
+                        id: panelHover
+
+                        onHoveredChanged: {
+                            if (hovered)
+                                hoverCloseTimer.stop();
+                            else if (scope.openedByHover && !dropArea.containsDrag)
+                                hoverCloseTimer.restart();
                         }
                     }
 

@@ -14,18 +14,21 @@ BarButton {
     readonly property bool full: Battery.full
     readonly property bool low: Battery.low
     readonly property bool saverMode: root.present && !root.charging && (PowerProfiles.active === "power-saver" || Battery.chargeLimited)
+    readonly property string percentStyle: Settings.batteryPercentStyle !== undefined && Settings.batteryPercentStyle !== "" ? Settings.batteryPercentStyle : "outside"
     readonly property bool showNumber: root.present && Settings.showBatteryPercent
+    readonly property bool showInsideNumber: root.showNumber && root.percentStyle === "inside"
+    readonly property bool showOutsideNumber: root.showNumber && root.percentStyle !== "inside"
 
     // Match Font Awesome 7 Free Solid optical weight at Theme.iconSize.
-    readonly property int bodyHeight: Math.max(11, Math.min(Theme.iconSize + 1, Theme.barHeight - 7))
+    readonly property int bodyHeight: Math.max(12, Math.min(Theme.iconSize + 1, Theme.barHeight - 7))
     readonly property int bodyWidth: {
-        if (!root.showNumber)
-            return Math.round(root.bodyHeight * 1.6);
-        return root.percent >= 100 ? Math.round(root.bodyHeight * 2.18) : Math.round(root.bodyHeight * 1.92);
+        if (!root.showInsideNumber)
+            return Math.round(root.bodyHeight * 1.48);
+        return root.percent >= 100 ? Math.round(root.bodyHeight * 1.80) : Math.round(root.bodyHeight * 1.55);
     }
     readonly property real bodyRadius: Math.max(2.5, Math.min(3, root.bodyHeight * 0.22))
     readonly property real outlineWidth: 1.4
-    readonly property int percentFontSize: Math.max(8, Math.round(root.bodyHeight * 0.68))
+    readonly property int percentFontSize: Math.max(9, Math.round(root.bodyHeight * 0.78))
 
     readonly property color accentTone: {
         if (!root.present)
@@ -42,8 +45,9 @@ BarButton {
     readonly property color filledTextColor: root.low && !root.charging ? "#ffffff" : "#111111"
 
     highlighted: batteryPopup.shown
-    horizontalPadding: Theme.iconPadding
-    contentSpacing: 0
+    leftPadding: Theme.iconPadding
+    rightPadding: root.showOutsideNumber ? 6 : Theme.iconPadding
+    contentSpacing: root.showOutsideNumber ? 5 : 0
     onPrimaryClicked: batteryPopup.toggle()
 
     Item {
@@ -81,12 +85,13 @@ BarButton {
                 // Unfilled-area percentage text (light on dark interior).
                 Text {
                     anchors.fill: parent
-                    visible: root.showNumber
+                    visible: root.showInsideNumber
                     text: String(root.percent)
                     color: Theme.textPrimary
                     font.family: Theme.sansFamily
                     font.pixelSize: root.percentFontSize
                     font.weight: Font.Bold
+                    font.letterSpacing: root.percent >= 100 ? -0.6 : -0.3
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     renderType: Text.NativeRendering
@@ -148,12 +153,13 @@ BarButton {
                             y: -root.outlineWidth
                             width: batteryBody.width
                             height: batteryBody.height
-                            visible: root.showNumber
+                            visible: root.showInsideNumber
                             text: String(root.percent)
                             color: root.filledTextColor
                             font.family: Theme.sansFamily
                             font.pixelSize: root.percentFontSize
                             font.weight: Font.Bold
+                            font.letterSpacing: root.percent >= 100 ? -0.6 : -0.3
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             renderType: Text.NativeRendering
@@ -206,6 +212,22 @@ BarButton {
                 text: Glyphs.plus
                 color: "#f5c211"
                 font.pixelSize: Math.max(8, Math.round(root.bodyHeight * 0.72))
+            }
+        }
+    }
+
+    BarText {
+        visible: root.showOutsideNumber
+        text: root.percent + "%"
+        font.family: Theme.monoFamily
+        font.pixelSize: Theme.fontSizeSmall
+        color: root.low ? "#ff3b30" : Theme.textPrimary
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.durationBase
+                easing.type: Easing.Bezier
+                easing.bezierCurve: Theme.easingCurve
             }
         }
     }

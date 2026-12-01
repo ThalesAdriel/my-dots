@@ -36,6 +36,7 @@ Singleton {
     property alias showBluetooth: adapter.showBluetooth
     property alias showBattery: adapter.showBattery
     property alias showBatteryPercent: adapter.showBatteryPercent
+    property alias batteryPercentStyle: adapter.batteryPercentStyle
     property alias showRecording: adapter.showRecording
     property alias showKeyboardLock: adapter.showKeyboardLock
     property alias showNightLight: adapter.showNightLight
@@ -89,6 +90,8 @@ Singleton {
     property alias plankSpacing: adapter.plankSpacing
     property alias plankShowTooltips: adapter.plankShowTooltips
     property alias plankShowRunningDots: adapter.plankShowRunningDots
+    property alias plankKeepMouse: adapter.plankKeepMouse
+    property alias plankOpenNewWorkspace: adapter.plankOpenNewWorkspace
     property alias plankPinnedApps: adapter.plankPinnedApps
 
     // Floating Shelf & Keyboard Cleaning Lock.
@@ -96,9 +99,11 @@ Singleton {
     property alias shelfPosition: adapter.shelfPosition
     property alias shelfAutoOpenOnDrag: adapter.shelfAutoOpenOnDrag
     property alias shelfAutoHideAfterDrop: adapter.shelfAutoHideAfterDrop
+    property alias shelfShowOnHover: adapter.shelfShowOnHover
     property alias shelfWidth: adapter.shelfWidth
     property alias shelfMaxItems: adapter.shelfMaxItems
     property alias keylockDuration: adapter.keylockDuration
+    property alias keylockAutoHidePopup: adapter.keylockAutoHidePopup
 
     // Saved custom appearance presets.
     property alias appearancePresets: adapter.appearancePresets
@@ -172,6 +177,7 @@ Singleton {
         adapter.showBluetooth = false;
         adapter.showBattery = false;
         adapter.showBatteryPercent = false;
+        adapter.batteryPercentStyle = "outside";
         adapter.showRecording = false;
         adapter.showKeyboardLock = false;
         adapter.showNightLight = true;
@@ -203,14 +209,18 @@ Singleton {
         adapter.plankSpacing = 8;
         adapter.plankShowTooltips = true;
         adapter.plankShowRunningDots = true;
+        adapter.plankKeepMouse = false;
+        adapter.plankOpenNewWorkspace = false;
         adapter.plankPinnedApps = ["firefox", "kitty", "nautilus"];
         adapter.shelfEnabled = true;
         adapter.shelfPosition = "right";
         adapter.shelfAutoOpenOnDrag = true;
         adapter.shelfAutoHideAfterDrop = false;
+        adapter.shelfShowOnHover = false;
         adapter.shelfWidth = 280;
         adapter.shelfMaxItems = 12;
         adapter.keylockDuration = 60;
+        adapter.keylockAutoHidePopup = false;
         adapter.appearancePresets = [];
         adapter.smoothScrolling = true;
         adapter.settingsScrollSpeed = 2.3;
@@ -274,6 +284,7 @@ Singleton {
             property bool showBluetooth: false
             property bool showBattery: false
             property bool showBatteryPercent: false
+            property string batteryPercentStyle: "outside"
             property bool showRecording: false
             property bool showKeyboardLock: false
             property bool showNightLight: true
@@ -312,15 +323,19 @@ Singleton {
             property int plankSpacing: 8
             property bool plankShowTooltips: true
             property bool plankShowRunningDots: true
+            property bool plankKeepMouse: false
+            property bool plankOpenNewWorkspace: false
             property var plankPinnedApps: ["firefox", "kitty", "nautilus"]
 
             property bool shelfEnabled: true
             property string shelfPosition: "right"
             property bool shelfAutoOpenOnDrag: true
             property bool shelfAutoHideAfterDrop: false
+            property bool shelfShowOnHover: false
             property int shelfWidth: 280
             property int shelfMaxItems: 12
             property int keylockDuration: 60
+            property bool keylockAutoHidePopup: false
 
             property var appearancePresets: []
             property bool smoothScrolling: true

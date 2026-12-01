@@ -45,6 +45,19 @@ Column {
             onToggled: Settings.shelfAutoHideAfterDrop = !Settings.shelfAutoHideAfterDrop
         }
 
+        ToggleRow {
+            label: "Show on hover when Shelf has items"
+            applies: Settings.shelfEnabled
+            checked: Settings.shelfShowOnHover
+            onToggled: Settings.shelfShowOnHover = !Settings.shelfShowOnHover
+        }
+
+        PanelMessage {
+            width: parent.width
+            visible: Settings.shelfEnabled && Settings.shelfShowOnHover && Settings.plankEnabled && Settings.plankPosition === Settings.shelfPosition && !SettingsContext.searching
+            text: "Plank is on the same edge — Shelf hover is shifted to the upper screen edge to avoid conflicts."
+        }
+
         SliderRow {
             label: "Width"
             applies: Settings.shelfEnabled
