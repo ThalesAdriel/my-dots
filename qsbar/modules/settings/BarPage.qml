@@ -181,13 +181,14 @@ Column {
             }
 
             ChoiceRow {
-                label: "Battery percentage style"
+                label: "Battery percentage position"
                 applies: Settings.showBattery && Settings.showBatteryPercent
                 options: [
-                    { value: "outside", label: "Outside" },
+                    { value: "left", label: "Left" },
+                    { value: "right", label: "Right" },
                     { value: "inside", label: "Inside" }
                 ]
-                current: Settings.batteryPercentStyle
+                current: Settings.batteryPercentStyle === "outside" ? "right" : Settings.batteryPercentStyle
                 onPicked: value => Settings.batteryPercentStyle = String(value)
             }
 

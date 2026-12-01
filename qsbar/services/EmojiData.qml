@@ -35,6 +35,17 @@ Singleton {
         root._requested = true;
     }
 
+    function unload(): void {
+        if (!root._requested && !root.loaded)
+            return;
+        root._requested = false;
+        root.loaded = false;
+        root.items = [];
+        root._byEmoji = ({});
+        root._byCategory = ({});
+        Qt.callLater(gc);
+    }
+
     function _parseDataset(raw: string): void {
         if (!raw || raw.trim() === "")
             return;

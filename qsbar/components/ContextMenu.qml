@@ -7,7 +7,8 @@ import Quickshell.Wayland
 import "root:/config"
 
 // Clean minimal qsbar floating context menu matching TrayMenu's compact look.
-PanelWindow {
+// Root is a Scope; the PanelWindow itself lives inside a lazy Loader so closed menus hold 0 EGL/QQuickWindow RAM.
+Scope {
     id: root
 
     // Array of { label, icon?, iconFamily?, shortcut?, checked?, enabled?, destructive?, separator?, action? }
@@ -21,6 +22,7 @@ PanelWindow {
     property real bottomOffset: 0
     property int minWidth: 184
     property int maxWidth: 260
+    property var screen: null
 
     signal itemTriggered(var item, int index)
     signal dismissed
@@ -33,21 +35,6 @@ PanelWindow {
                 return true;
         }
         return false;
-    }
-
-    readonly property int screenWidth: root.screen ? root.screen.width : 1920
-    readonly property int screenHeight: root.screen ? root.screen.height : 1080
-    readonly property int edgeMargin: 10
-
-    readonly property int clampedX: {
-        const w = Math.max(root.implicitWidth, root.minWidth);
-        const rawX = root.centerHorizontally ? (root.targetX - w / 2) : root.targetX;
-        return Math.round(Math.max(root.edgeMargin, Math.min(rawX, root.screenWidth - w - root.edgeMargin)));
-    }
-
-    readonly property int clampedY: {
-        const h = Math.max(root.implicitHeight, 40);
-        return Math.round(Math.max(root.edgeMargin, Math.min(root.targetY, root.screenHeight - h - root.edgeMargin)));
     }
 
     function openAt(targetScreen: var, x: real, y: real, menuItems: var): void {
@@ -69,7 +56,7 @@ PanelWindow {
         root.anchorAbove = true;
         root.centerHorizontally = true;
         root.targetX = centerX;
-        root.bottomOffset = Math.max(root.edgeMargin, Math.round(bottomGap));
+        root.bottomOffset = Math.max(10, Math.round(bottomGap));
         root.rendered = true;
         root.shown = true;
     }
@@ -81,44 +68,15 @@ PanelWindow {
         root.dismissed();
     }
 
-    WlrLayershell.namespace: Theme.panelLayerNamespace
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-
-    anchors {
-        top: !root.anchorAbove
-        bottom: root.anchorAbove
-        left: true
-    }
-
-    margins.left: root.clampedX
-    margins.top: root.anchorAbove ? 0 : root.clampedY
-    margins.bottom: root.anchorAbove ? root.bottomOffset : 0
-
-    // -1 ignores other panels' exclusive zones so coordinates are always exact physical screen-edge pixels.
-    exclusiveZone: -1
-    color: "transparent"
-
-    implicitWidth: Math.max(menuLoader.item ? menuLoader.item.implicitWidth : root.minWidth, root.minWidth)
-    implicitHeight: Math.max(menuLoader.item ? menuLoader.item.implicitHeight : 40, 12)
-
-    visible: root.rendered && Boolean(root.items && root.items.length > 0)
-
     onShownChanged: {
         if (root.shown) {
             hideTimer.stop();
             root.rendered = true;
-            if (menuLoader.item)
-                menuLoader.item.focusMenu();
+            if (windowLoader.item)
+                windowLoader.item.focusMenu();
         } else {
             hideTimer.restart();
         }
-    }
-
-    HyprlandFocusGrab {
-        windows: [root]
-        active: root.shown && root.visible
-        onCleared: root.close()
     }
 
     Timer {
@@ -133,195 +91,231 @@ PanelWindow {
     }
 
     Loader {
-        id: menuLoader
-        anchors.fill: parent
+        id: windowLoader
         active: root.rendered && Boolean(root.items && root.items.length > 0)
-        sourceComponent: menuBody
         onLoaded: Qt.callLater(() => {
             if (item && root.shown)
                 item.focusMenu();
         })
-    }
-
-    Component {
-        id: menuBody
-
-        FocusScope {
-            id: keyScope
+        sourceComponent: Component {
+            PanelWindow {
+                id: menuWin
 
             function focusMenu(): void {
                 keyScope.forceActiveFocus();
             }
 
-            implicitWidth: menuCard.implicitWidth
-            implicitHeight: menuCard.implicitHeight
-            focus: root.shown
+            readonly property int screenWidth: menuWin.screen ? menuWin.screen.width : 1920
+            readonly property int screenHeight: menuWin.screen ? menuWin.screen.height : 1080
+            readonly property int edgeMargin: 10
 
-            Keys.onEscapePressed: event => {
-                event.accepted = true;
-                root.close();
+            readonly property int clampedX: {
+                const w = Math.max(menuWin.implicitWidth, root.minWidth);
+                const rawX = root.centerHorizontally ? (root.targetX - w / 2) : root.targetX;
+                return Math.round(Math.max(menuWin.edgeMargin, Math.min(rawX, menuWin.screenWidth - w - menuWin.edgeMargin)));
             }
 
-            Rectangle {
-                id: menuCard
+            readonly property int clampedY: {
+                const h = Math.max(menuWin.implicitHeight, 40);
+                return Math.round(Math.max(menuWin.edgeMargin, Math.min(root.targetY, menuWin.screenHeight - h - menuWin.edgeMargin)));
+            }
 
+            screen: root.screen
+
+            WlrLayershell.namespace: Theme.panelLayerNamespace
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: root.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+            anchors {
+                top: !root.anchorAbove
+                bottom: root.anchorAbove
+                left: true
+            }
+
+            margins.left: menuWin.clampedX
+            margins.top: root.anchorAbove ? 0 : menuWin.clampedY
+            margins.bottom: root.anchorAbove ? root.bottomOffset : 0
+
+            // -1 ignores other panels' exclusive zones so coordinates are always exact physical screen-edge pixels.
+            exclusiveZone: -1
+            color: "transparent"
+
+            implicitWidth: Math.max(menuCard.implicitWidth, root.minWidth)
+            implicitHeight: Math.max(menuCard.implicitHeight, 12)
+            visible: root.rendered && Boolean(root.items && root.items.length > 0)
+
+            HyprlandFocusGrab {
+                windows: [menuWin]
+                active: root.shown && menuWin.visible
+                onCleared: root.close()
+            }
+
+            FocusScope {
+                id: keyScope
                 anchors.fill: parent
-                implicitWidth: Math.min(root.maxWidth, Math.max(root.minWidth, itemsColumn.implicitWidth + 16))
-                implicitHeight: itemsColumn.implicitHeight + 12
+                focus: root.shown
 
-                radius: Theme.cardRadius
-                color: Theme.popupBackground
-                clip: true
-
-                transformOrigin: root.anchorAbove ? Item.Bottom : Item.Top
-                opacity: root.shown ? 1.0 : 0.0
-                scale: root.shown ? 1.0 : 0.96
-
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: Theme.durationFast
-                        easing.type: Easing.Bezier
-                        easing.bezierCurve: Theme.easingCurve
-                    }
+                Keys.onEscapePressed: event => {
+                    event.accepted = true;
+                    root.close();
                 }
 
-                Behavior on scale {
-                    NumberAnimation {
-                        duration: Theme.durationFast
-                        easing.type: Easing.Bezier
-                        easing.bezierCurve: Theme.easingCurve
+                Rectangle {
+                    id: menuCard
+
+                    anchors.fill: parent
+                    implicitWidth: Math.min(root.maxWidth, Math.max(root.minWidth, itemsColumn.implicitWidth + 16))
+                    implicitHeight: itemsColumn.implicitHeight + 12
+
+                    radius: Theme.cardRadius
+                    color: Theme.popupBackground
+                    clip: true
+
+                    transformOrigin: root.anchorAbove ? Item.Bottom : Item.Top
+                    opacity: root.shown ? 1.0 : 0.0
+                    scale: root.shown ? 1.0 : 0.96
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Theme.durationFast
+                            easing.type: Easing.Bezier
+                            easing.bezierCurve: Theme.easingCurve
+                        }
                     }
-                }
 
-                Column {
-                    id: itemsColumn
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: Theme.durationFast
+                            easing.type: Easing.Bezier
+                            easing.bezierCurve: Theme.easingCurve
+                        }
+                    }
 
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.topMargin: 6
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
+                    Column {
+                        id: itemsColumn
 
-                    Repeater {
-                        model: root.items
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.topMargin: 6
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
 
-                        delegate: Item {
-                            id: rowItem
+                        Repeater {
+                            model: root.items
 
-                            required property int index
-                            required property var modelData
+                            delegate: Item {
+                                id: rowItem
 
-                            readonly property bool isSeparator: Boolean(rowItem.modelData && rowItem.modelData.separator)
-                            readonly property bool isEnabled: rowItem.modelData && rowItem.modelData.enabled !== undefined ? Boolean(rowItem.modelData.enabled) : true
-                            readonly property bool isDestructive: Boolean(rowItem.modelData && rowItem.modelData.destructive)
-                            readonly property bool isChecked: Boolean(rowItem.modelData && rowItem.modelData.checked)
-                            readonly property string labelText: rowItem.modelData && rowItem.modelData.label ? String(rowItem.modelData.label) : ""
-                            readonly property string iconGlyph: rowItem.modelData && rowItem.modelData.icon ? String(rowItem.modelData.icon) : ""
-                            readonly property string iconFont: rowItem.modelData && rowItem.modelData.iconFamily ? String(rowItem.modelData.iconFamily) : Theme.iconFamily
-                            readonly property string shortcutText: rowItem.modelData && rowItem.modelData.shortcut ? String(rowItem.modelData.shortcut) : ""
-                            readonly property bool hovered: !rowItem.isSeparator && rowItem.isEnabled && rowMouse.containsMouse
+                                required property int index
+                                required property var modelData
 
-                            width: itemsColumn.width
-                            height: rowItem.isSeparator ? 7 : 28
-                            implicitWidth: rowItem.isSeparator ? 0 : (labelMetric.implicitWidth + (root.hasAnyLeading ? 22 : 0) + (rowItem.shortcutText !== "" ? shortcutMetric.implicitWidth + 14 : 0) + 18)
+                                readonly property bool isSeparator: Boolean(rowItem.modelData && rowItem.modelData.separator)
+                                readonly property bool isEnabled: rowItem.modelData && rowItem.modelData.enabled !== undefined ? Boolean(rowItem.modelData.enabled) : true
+                                readonly property bool isDestructive: Boolean(rowItem.modelData && rowItem.modelData.destructive)
+                                readonly property bool isChecked: Boolean(rowItem.modelData && rowItem.modelData.checked)
+                                readonly property string labelText: rowItem.modelData && rowItem.modelData.label ? String(rowItem.modelData.label) : ""
+                                readonly property string iconGlyph: rowItem.modelData && rowItem.modelData.icon ? String(rowItem.modelData.icon) : ""
+                                readonly property string iconFont: rowItem.modelData && rowItem.modelData.iconFamily ? String(rowItem.modelData.iconFamily) : Theme.iconFamily
+                                readonly property string shortcutText: rowItem.modelData && rowItem.modelData.shortcut ? String(rowItem.modelData.shortcut) : ""
+                                readonly property bool hovered: !rowItem.isSeparator && rowItem.isEnabled && rowMouse.containsMouse
 
-                            // Separator line.
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                height: 1
-                                visible: rowItem.isSeparator
-                                color: Theme.cardBorder
-                            }
+                                width: itemsColumn.width
+                                height: rowItem.isSeparator ? 7 : 28
+                                implicitWidth: rowItem.isSeparator ? 0 : (labelMetric.implicitWidth + (root.hasAnyLeading ? 22 : 0) + (rowItem.shortcutText !== "" ? shortcutMetric.implicitWidth + 14 : 0) + 18)
 
-                            // Compact qsbar hover highlight.
-                            Rectangle {
-                                id: highlightBg
-                                anchors.fill: parent
-                                visible: !rowItem.isSeparator
-                                radius: Theme.radius
-                                color: {
-                                    if (!rowItem.isEnabled)
-                                        return "transparent";
-                                    return rowMouse.containsPress ? Theme.fillPressed : rowMouse.containsMouse ? Theme.fillHover : "transparent";
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    height: 1
+                                    visible: rowItem.isSeparator
+                                    color: Theme.cardBorder
                                 }
-                            }
 
-                            // Optional leading icon or checkmark.
-                            Text {
-                                id: leadingIcon
-                                anchors.left: parent.left
-                                anchors.leftMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: root.hasAnyLeading ? 14 : 0
-                                horizontalAlignment: Text.AlignHCenter
-                                visible: !rowItem.isSeparator && root.hasAnyLeading
-                                text: rowItem.iconGlyph !== "" ? rowItem.iconGlyph : (rowItem.isChecked ? Glyphs.check : "")
-                                font.family: rowItem.iconGlyph !== "" ? rowItem.iconFont : Theme.iconFamily
-                                font.weight: Font.Black
-                                font.pixelSize: 10
-                                color: {
-                                    if (!rowItem.isEnabled)
-                                        return Theme.textMuted;
-                                    if (rowItem.isDestructive)
-                                        return "#ff6b6b";
-                                    return Theme.textSecondary;
+                                Rectangle {
+                                    id: highlightBg
+                                    anchors.fill: parent
+                                    visible: !rowItem.isSeparator
+                                    radius: Theme.radius
+                                    color: {
+                                        if (!rowItem.isEnabled)
+                                            return "transparent";
+                                        return rowMouse.containsPress ? Theme.fillPressed : rowMouse.containsMouse ? Theme.fillHover : "transparent";
+                                    }
                                 }
-                            }
 
-                            // Item label.
-                            Text {
-                                id: labelMetric
-                                anchors.left: parent.left
-                                anchors.leftMargin: root.hasAnyLeading ? 28 : 8
-                                anchors.right: shortcutMetric.visible ? shortcutMetric.left : parent.right
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: !rowItem.isSeparator
-                                textFormat: Text.PlainText
-                                text: rowItem.labelText
-                                elide: Text.ElideRight
-                                font.family: Theme.sansFamily
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: {
-                                    if (!rowItem.isEnabled)
-                                        return Theme.textMuted;
-                                    if (rowItem.isDestructive)
-                                        return "#ff6b6b";
-                                    return Theme.textPrimary;
+                                Text {
+                                    id: leadingIcon
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: root.hasAnyLeading ? 14 : 0
+                                    horizontalAlignment: Text.AlignHCenter
+                                    visible: !rowItem.isSeparator && root.hasAnyLeading
+                                    text: rowItem.iconGlyph !== "" ? rowItem.iconGlyph : (rowItem.isChecked ? Glyphs.check : "")
+                                    font.family: rowItem.iconGlyph !== "" ? rowItem.iconFont : Theme.iconFamily
+                                    font.weight: Font.Black
+                                    font.pixelSize: 10
+                                    color: {
+                                        if (!rowItem.isEnabled)
+                                            return Theme.textMuted;
+                                        if (rowItem.isDestructive)
+                                            return "#ff6b6b";
+                                        return Theme.textSecondary;
+                                    }
                                 }
-                            }
 
-                            // Optional trailing shortcut hint.
-                            Text {
-                                id: shortcutMetric
-                                anchors.right: parent.right
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: !rowItem.isSeparator && rowItem.shortcutText !== ""
-                                textFormat: Text.PlainText
-                                text: rowItem.shortcutText
-                                font.family: Theme.sansFamily
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: Theme.textMuted
-                            }
+                                Text {
+                                    id: labelMetric
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: root.hasAnyLeading ? 28 : 8
+                                    anchors.right: shortcutMetric.visible ? shortcutMetric.left : parent.right
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: !rowItem.isSeparator
+                                    textFormat: Text.PlainText
+                                    text: rowItem.labelText
+                                    elide: Text.ElideRight
+                                    font.family: Theme.sansFamily
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    color: {
+                                        if (!rowItem.isEnabled)
+                                            return Theme.textMuted;
+                                        if (rowItem.isDestructive)
+                                            return "#ff6b6b";
+                                        return Theme.textPrimary;
+                                    }
+                                }
 
-                            MouseArea {
-                                id: rowMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                enabled: !rowItem.isSeparator && rowItem.isEnabled
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                Text {
+                                    id: shortcutMetric
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: !rowItem.isSeparator && rowItem.shortcutText !== ""
+                                    textFormat: Text.PlainText
+                                    text: rowItem.shortcutText
+                                    font.family: Theme.sansFamily
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    color: Theme.textMuted
+                                }
 
-                                onClicked: {
-                                    const data = rowItem.modelData;
-                                    const idx = rowItem.index;
-                                    root.shown = false;
-                                    root.itemTriggered(data, idx);
-                                    if (data && typeof data.action === "function")
-                                        data.action();
+                                MouseArea {
+                                    id: rowMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: !rowItem.isSeparator && rowItem.isEnabled
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+
+                                    onClicked: {
+                                        const data = rowItem.modelData;
+                                        const idx = rowItem.index;
+                                        root.shown = false;
+                                        root.itemTriggered(data, idx);
+                                        if (data && typeof data.action === "function")
+                                            data.action();
+                                    }
                                 }
                             }
                         }
@@ -330,4 +324,6 @@ PanelWindow {
             }
         }
     }
+    }
 }
+

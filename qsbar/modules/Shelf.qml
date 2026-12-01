@@ -140,48 +140,54 @@ Scope {
 
     // Thin invisible edge drag-sensor: NO MouseArea so normal clicks/scrolls pass through untouched,
     // ONLY a DropArea that auto-opens the Shelf when an external file/image/link drag hits the edge.
-    PanelWindow {
-        id: edgeDragSensor
+    Loader {
+        active: ShelfService.enabled && ShelfService.autoOpenOnDrag && !scope.rendered
 
-        screen: scope.targetScreen()
+        sourceComponent: Component {
+            PanelWindow {
+                id: edgeDragSensor
 
-        anchors {
-            left: scope.isLeft
-            right: !scope.isLeft
-            top: true
-            bottom: true
-        }
+                screen: scope.targetScreen()
 
-        margins {
-            top: Theme.barHeight + 24
-            bottom: 24
-        }
-
-        WlrLayershell.namespace: "qsbar"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-        implicitWidth: 10
-        exclusiveZone: 0
-        color: "transparent"
-        visible: ShelfService.enabled && ShelfService.autoOpenOnDrag && !scope.rendered
-
-        DropArea {
-            anchors.fill: parent
-
-            onEntered: drag => {
-                if (drag.hasUrls || drag.hasText || drag.hasHtml) {
-                    drag.acceptProposedAction();
-                    scope.openedByHover = false;
-                    scope.openShelf();
+                anchors {
+                    left: scope.isLeft
+                    right: !scope.isLeft
+                    top: true
+                    bottom: true
                 }
-            }
 
-            onDropped: drop => {
-                if (ShelfService.addDrop(drop)) {
-                    drop.acceptProposedAction();
-                    scope.openedByHover = false;
-                    scope.openShelf();
+                margins {
+                    top: Theme.barHeight + 24
+                    bottom: 24
+                }
+
+                WlrLayershell.namespace: "qsbar"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+                implicitWidth: 10
+                exclusiveZone: 0
+                color: "transparent"
+                visible: true
+
+                DropArea {
+                    anchors.fill: parent
+
+                    onEntered: drag => {
+                        if (drag.hasUrls || drag.hasText || drag.hasHtml) {
+                            drag.acceptProposedAction();
+                            scope.openedByHover = false;
+                            scope.openShelf();
+                        }
+                    }
+
+                    onDropped: drop => {
+                        if (ShelfService.addDrop(drop)) {
+                            drop.acceptProposedAction();
+                            scope.openedByHover = false;
+                            scope.openShelf();
+                        }
+                    }
                 }
             }
         }
@@ -189,91 +195,97 @@ Scope {
 
     // Thin 3px edge hover sensor (only active when showOnHover is enabled and Shelf has items).
     // If Plank shares the same vertical screen edge, restricted to the top 35% so it never conflicts with Plank.
-    PanelWindow {
-        id: edgeHoverSensor
+    Loader {
+        active: ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0 && !scope.rendered
 
-        screen: scope.targetScreen()
+        sourceComponent: Component {
+            PanelWindow {
+                id: edgeHoverSensor
 
-        anchors {
-            left: scope.isLeft
-            right: !scope.isLeft
-            top: true
-            bottom: !scope.sharesEdgeWithPlank
-        }
+                screen: scope.targetScreen()
 
-        margins {
-            top: Theme.barHeight + 24
-            bottom: scope.sharesEdgeWithPlank ? 0 : 24
-        }
-
-        WlrLayershell.namespace: "qsbar"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-        implicitWidth: 3
-        implicitHeight: scope.sharesEdgeWithPlank ? Math.max(120, Math.round(((edgeHoverSensor.screen ? edgeHoverSensor.screen.height : 1080) - Theme.barHeight - 24) * 0.35)) : 1
-        exclusiveZone: 0
-        color: "transparent"
-        visible: ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0 && !scope.rendered
-
-        Timer {
-            id: hoverOpenTimer
-
-            interval: 140
-            onTriggered: {
-                if (edgeHover.hovered && ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0 && !ShelfService.open) {
-                    scope.openedByHover = true;
-                    scope.openShelf();
+                anchors {
+                    left: scope.isLeft
+                    right: !scope.isLeft
+                    top: true
+                    bottom: !scope.sharesEdgeWithPlank
                 }
-            }
-        }
 
-        HoverHandler {
-            id: edgeHover
+                margins {
+                    top: Theme.barHeight + 24
+                    bottom: scope.sharesEdgeWithPlank ? 0 : 24
+                }
 
-            onHoveredChanged: {
-                if (hovered)
-                    hoverOpenTimer.restart();
-                else
-                    hoverOpenTimer.stop();
+                WlrLayershell.namespace: "qsbar"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+                implicitWidth: 3
+                implicitHeight: scope.sharesEdgeWithPlank ? Math.max(120, Math.round(((edgeHoverSensor.screen ? edgeHoverSensor.screen.height : 1080) - Theme.barHeight - 24) * 0.35)) : 1
+                exclusiveZone: 0
+                color: "transparent"
+                visible: true
+
+                Timer {
+                    id: hoverOpenTimer
+
+                    interval: 140
+                    onTriggered: {
+                        if (edgeHover.hovered && ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0 && !ShelfService.open) {
+                            scope.openedByHover = true;
+                            scope.openShelf();
+                        }
+                    }
+                }
+
+                HoverHandler {
+                    id: edgeHover
+
+                    onHoveredChanged: {
+                        if (hovered)
+                            hoverOpenTimer.restart();
+                        else
+                            hoverOpenTimer.stop();
+                    }
+                }
             }
         }
     }
 
-    // Floating Shelf panel anchored to the configured screen edge.
-    PanelWindow {
-        id: shelfWindow
+    // Floating Shelf panel anchored to the configured screen edge (entire PanelWindow unloaded when closed).
+    Loader {
+        active: scope.rendered
 
-        screen: scope.targetScreen()
+        sourceComponent: Component {
+            PanelWindow {
+                id: shelfWindow
 
-        anchors {
-            left: scope.isLeft
-            right: !scope.isLeft
-        }
+                screen: scope.targetScreen()
 
-        margins {
-            left: scope.isLeft ? 12 : 0
-            right: !scope.isLeft ? 12 : 0
-        }
+                anchors {
+                    left: scope.isLeft
+                    right: !scope.isLeft
+                }
 
-        WlrLayershell.namespace: Theme.panelLayerNamespace
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                margins {
+                    left: scope.isLeft ? 12 : 0
+                    right: !scope.isLeft ? 12 : 0
+                }
 
-        implicitWidth: ShelfService.panelWidth
-        implicitHeight: Math.min(480, (shelfWindow.screen ? shelfWindow.screen.height : 1080) - 120)
-        exclusiveZone: 0
-        color: "transparent"
-        visible: scope.rendered
+                WlrLayershell.namespace: Theme.panelLayerNamespace
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        Loader {
-            anchors.fill: parent
-            active: scope.rendered
+                implicitWidth: ShelfService.panelWidth
+                implicitHeight: Math.min(480, (shelfWindow.screen ? shelfWindow.screen.height : 1080) - 120)
+                exclusiveZone: 0
+                color: "transparent"
+                visible: true
 
-            sourceComponent: Component {
                 Rectangle {
                     id: panel
 
+                    anchors.fill: parent
                     radius: Theme.cardRadius
                     color: Theme.popupBackground
                     border.width: dropArea.containsDrag ? 2 : 1

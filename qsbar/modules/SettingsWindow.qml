@@ -181,7 +181,7 @@ Scope {
     property string openedOn: ""
 
     // What the search field at the top of the sidebar holds.
-    property alias query: search.text
+    property string query: ""
 
     function close(): void {
         UiState.settingsOpen = false;
@@ -189,7 +189,8 @@ Scope {
 
     // Any way of picking a page leaves the search.
     function showPage(key: string): void {
-        focusSink.forceActiveFocus();
+        if (windowLoader.item)
+            windowLoader.item.focusRoot();
         scope.query = "";
         scope.page = key;
     }
@@ -200,7 +201,15 @@ Scope {
         scope.showPage(scope.pages[(index + delta + count) % count].key);
     }
 
-    onQueryChanged: pageArea.resetScroll()
+    onQueryChanged: {
+        if (windowLoader.item)
+            windowLoader.item.resetScroll();
+    }
+
+    onPageChanged: {
+        if (windowLoader.item)
+            windowLoader.item.onPageSwitched();
+    }
 
     Connections {
         target: UiState
@@ -213,16 +222,41 @@ Scope {
                     hwProbe.running = true;
             }
 
-            // Whichever way it is closed, a text field still holding the focus gets to save before the page under it is torn down.
-            focusSink.forceActiveFocus();
+            // Whichever way it is closed, a text field still holding the focus gets to save before the window is torn down.
+            if (windowLoader.item)
+                windowLoader.item.focusRoot();
             scope.open = UiState.settingsOpen;
             if (!scope.open)
                 Qt.callLater(gc);
         }
     }
 
-    PanelWindow {
-        id: window
+    // Lazy PanelWindow: 0 QQuickWindow / Wayland EGL swapchain RAM when Settings is closed.
+    Loader {
+        id: windowLoader
+
+        active: scope.open
+        sourceComponent: settingsWindowComponent
+    }
+
+    Component {
+        id: settingsWindowComponent
+
+        PanelWindow {
+            id: window
+
+            function focusRoot(): void {
+                focusSink.forceActiveFocus();
+            }
+
+            function resetScroll(): void {
+                pageArea.resetScroll();
+            }
+
+            function onPageSwitched(): void {
+                pageArea.resetScroll();
+                pageEntrance.restart();
+            }
 
         screen: {
             for (const candidate of Quickshell.screens) {
@@ -413,6 +447,11 @@ Scope {
                         anchors.right: parent.right
 
                         placeholder: "Search"
+                        text: scope.query
+                        onTextChanged: {
+                            if (scope.query !== search.text)
+                                scope.query = search.text;
+                        }
                     }
 
                     // Scrollable grouped sidebar (16 items + 4 horizontal dividers).
@@ -837,36 +876,32 @@ Scope {
                     }
                 }
             }
+
+            // Each page arrives from a few pixels down while it fades in.
+            ParallelAnimation {
+                id: pageEntrance
+
+                NumberAnimation {
+                    target: pageLoader
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: Theme.durationBase
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.easingCurve
+                }
+
+                NumberAnimation {
+                    target: pageLoader
+                    property: "y"
+                    from: 10
+                    to: 0
+                    duration: Theme.durationBase
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.easingCurve
+                }
+            }
         }
-    }
-
-    // Each page arrives from a few pixels down while it fades in, and the scroll goes back to the top.
-    onPageChanged: {
-        pageArea.resetScroll();
-        pageEntrance.restart();
-    }
-
-    ParallelAnimation {
-        id: pageEntrance
-
-        NumberAnimation {
-            target: pageLoader
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: Theme.durationBase
-            easing.type: Easing.Bezier
-            easing.bezierCurve: Theme.easingCurve
-        }
-
-        NumberAnimation {
-            target: pageLoader
-            property: "y"
-            from: 10
-            to: 0
-            duration: Theme.durationBase
-            easing.type: Easing.Bezier
-            easing.bezierCurve: Theme.easingCurve
         }
     }
 

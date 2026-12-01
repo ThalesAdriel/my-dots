@@ -6,7 +6,7 @@
 
 - Arch Linux (uses `pacman` and `sudo`)
 - `git`, to clone this repo
-- `rsync`, used to sync configs *(installed automatically when running `full`)*
+- `rsync`, used to sync configs *(installed automatically when running `--full`)*
 
 ### Usage
 
@@ -16,20 +16,21 @@ Run interactively with a menu:
 ./install.sh
 ```
 
-Or pass a command directly:
+Or pass an option directly:
 
 ```sh
-./install.sh [fonts|apps|config|full|greeter|--update]
+./install.sh [--fonts|--apps|--config|--full|--greeter|--update|--help]
 ```
 
-| Command | What it does |
+| Option | What it does |
 | --- | --- |
-| `fonts` | Installs the font packages only |
-| `apps` | Installs shell & app packages (optional Bluetooth), enables services, and applies post-install fixes |
-| `config` | Syncs dotfiles into `~/.config` (backing up replaced files to `~/.config_backup_*`) and installs `quickgreet` |
-| `full` | Full setup: fonts, programs, configs, login screen, services, and post-install fixes |
-| `greeter` | Installs/updates only the `quickgreet` login screen (`/usr/share/quickgreet`) and enables `greetd` |
-| `update` / `--update` | Updates dotfiles cleanly without creating backup folders, preserving local customizations (`theme.lua`, `monitors.lua`, `gaming.lua`, `autostart.lua`, `hypridle.conf`, `quicklock.json`, `quickgreet.json`) and refreshing `quickgreet` if installed |
+| `--fonts` | Installs the font packages only |
+| `--apps` | Installs shell & app packages (optional Bluetooth), enables services, and applies post-install fixes |
+| `--config` | Syncs dotfiles into `~/.config` (backing up replaced files to `~/.config_backup_*`) and installs `quickgreet` |
+| `--full` | Full setup: fonts, programs, configs, login screen, services, and post-install fixes |
+| `--greeter` | Installs/updates only the `quickgreet` login screen (`/usr/share/quickgreet`) and enables `greetd` |
+| `--update` | Updates dotfiles cleanly without creating backup folders, preserving local customizations (`theme.lua`, `monitors.lua`, `gaming.lua`, `autostart.lua`, `hypridle.conf`, `quicklock.json`, `quickgreet.json`) and refreshing `quickgreet` if installed |
+| `-h`, `--help` | Prints usage information |
 
 > **Tip:** Run `./install.sh` as your normal user (not `root`) — it calls `sudo` only when needed.
 

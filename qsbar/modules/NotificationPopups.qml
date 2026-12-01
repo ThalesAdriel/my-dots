@@ -8,8 +8,22 @@ import "root:/components"
 import "root:/services"
 
 // One surface for both toast styles, since only the placement and the card change.
-PanelWindow {
-    id: root
+// Wrapped in LazyLoader so 0 EGL swapchain/surface memory sits in RAM when no toast popups are active.
+Scope {
+    id: scope
+
+    LazyLoader {
+        id: windowLoader
+
+        active: Notifications.popups.length > 0
+
+        onActiveChanged: {
+            if (!windowLoader.active)
+                Qt.callLater(gc);
+        }
+
+        PanelWindow {
+            id: root
 
     readonly property bool integrated: Settings.notificationStyle === "integrated"
 
@@ -321,6 +335,8 @@ PanelWindow {
             size: root.fillet
             fillColor: Theme.barBackground
             centreRight: false
+        }
+    }
         }
     }
 }

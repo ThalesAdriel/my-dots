@@ -384,17 +384,40 @@ menu() {
     esac
 }
 
+usage() {
+    cat <<EOF
+Usage: ./$SELF [OPTION]
+
+Run without arguments to open the interactive menu, or pass one option:
+
+  --fonts      Install font packages only
+  --apps       Install shell & app packages (optional Bluetooth), enable services, and apply post-install fixes
+  --config     Sync dotfiles into \$XDG_CONFIG_HOME (backing up replaced files) and install quickgreet
+  --full       Full install (fonts, programs, configs, login screen, services, and post-install fixes)
+  --greeter    Install/update only the quickgreet login screen and enable greetd
+  --update     Update dotfiles without backups, preserving local customizations
+  -h, --help   Show this help message and exit
+EOF
+}
+
+case "${1:-}" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+esac
+
 check_environment
 
 case "${1:-}" in
-    fonts) run_fonts ;;
-    apps) run_apps ;;
-    config) run_config ;;
-    full) run_full ;;
-    greeter) run_greeter ;;
-    update | --update) run_update ;;
+    --fonts) run_fonts ;;
+    --apps) run_apps ;;
+    --config) run_config ;;
+    --full) run_full ;;
+    --greeter) run_greeter ;;
+    --update) run_update ;;
     "") menu ;;
-    *) die "unknown command '$1'; use fonts, apps, config, full, greeter or --update" ;;
+    *) die "unknown option '$1'; run './$SELF --help' for usage" ;;
 esac
 
 echo "DONE!"
