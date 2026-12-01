@@ -86,21 +86,70 @@ issues = []
 eager_heavy_windows = []
 lazy_windows = 0
 eager_windows = 0
+wrapped_egl_windows = 0
+unwrapped_egl_windows = []
 repeating_timers = 0
 image_count = 0
+
+def is_window_wrapped(text, start_pos):
+    # Check enclosing context before start_pos for Loader / LazyLoader / named Component loaded by Loader / gated Variants
+    prefix = text[:start_pos]
+    depth = 0
+    enclosing = []
+    i = len(prefix) - 1
+    while i >= 0:
+        c = prefix[i]
+        if c == "}":
+            depth += 1
+        elif c == "{":
+            if depth > 0:
+                depth -= 1
+            else:
+                hdr = prefix[max(0, i - 160):i]
+                body_head = prefix[i:min(len(prefix), i + 120)]
+                enclosing.append((hdr, body_head))
+        i -= 1
+    for hdr, body_head in enclosing:
+        if re.search(r"\b(LazyLoader|Loader)\s*$", hdr) or re.search(r"\bsourceComponent\s*:\s*Component\s*$", hdr):
+            return True
+        if re.search(r"\bComponent\s*$", hdr):
+            id_m = re.search(r"\bid\s*:\s*(\w+)", body_head)
+            if id_m and re.search(r"\bsourceComponent\s*:\s*" + re.escape(id_m.group(1)) + r"\b", text):
+                return True
+        if re.search(r"\bVariants\s*$", hdr) and re.search(r"model\s*:\s*[^\n]*\?[^\n]*\[\]", body_head):
+            return True
+    return False
 
 for f in files:
     rel = os.path.relpath(f, root)
     txt = open(f, encoding="utf-8").read()
     for kind in ("PanelWindow", "PopupWindow"):
-        for ln, blk in find_blocks(txt, kind):
-            has_loader = bool(re.search(r"\bLoader\s*\{", blk))
+        for m in re.finditer(r"(?<![A-Za-z0-9_])" + kind + r"\s*\{", txt):
+            start = m.start()
+            ln = txt.count("\n", 0, start) + 1
+            depth = 0
+            i = m.end() - 1
+            blk = ""
+            while i < len(txt):
+                if txt[i] == "{":
+                    depth += 1
+                elif txt[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        blk = txt[start:i + 1]
+                        break
+                i += 1
+            wrapped = is_window_wrapped(txt, start)
+            has_loader = wrapped or bool(re.search(r"\b(LazyLoader|Loader)\s*\{", blk))
             lines = blk.count("\n") + 1
+            if wrapped:
+                wrapped_egl_windows += 1
+            else:
+                unwrapped_egl_windows.append(f"{rel}:{ln} ({kind})")
             if has_loader:
                 lazy_windows += 1
             else:
                 eager_windows += 1
-                # Flag large (>80-line) non-bar PanelWindows that lack a lazy Loader.
                 if lines > 80 and rel not in ("components/BarPopup.qml", "modules/Plank.qml"):
                     eager_heavy_windows.append(f"  [Window] {rel}:{ln} eager {kind} ({lines} lines) without Loader")
                 elif lines > 80 and rel == "modules/Plank.qml" and "id: pinPicker" in blk:
@@ -128,8 +177,11 @@ for f in files:
 
 all_issues = issues + eager_heavy_windows
 print(f"  scanned {len(files)} QML files, {len(all_issues)} issue(s) found")
+print(f"  EGL surfaces: {wrapped_egl_windows} wrapped (0 idle EGL RAM), {len(unwrapped_egl_windows)} top-level unwrapped")
 print(f"  windows: {lazy_windows} lazy (Loader-backed), {eager_windows} eager ({len(eager_heavy_windows)} heavy un-lazied)")
 print(f"  images: {image_count} checked (sourceSize + async + cache: false), repeating timers: {repeating_timers}")
+for w in unwrapped_egl_windows:
+    print(f"    [unwrapped EGL] {w}")
 for item in all_issues:
     print(item)
 PYEOF

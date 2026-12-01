@@ -110,8 +110,8 @@ PanelWindow {
     exclusiveZone: 0
     color: "transparent"
 
-    implicitWidth: root.surfaceWidth + root.cornerSize * 2
-    implicitHeight: root.measured ? root.windowHeight : 0
+    implicitWidth: root.rendered ? (root.surfaceWidth + root.cornerSize * 2) : 0
+    implicitHeight: (root.rendered && root.measured) ? root.windowHeight : 0
 
     mask: Region {
         item: surface
@@ -285,6 +285,7 @@ PanelWindow {
                 root.animating = false;
                 root.sliding = false;
                 root.adoptSize();
+                Qt.callLater(gc);
             }
         },
 

@@ -14,10 +14,16 @@ BarButton {
     readonly property bool full: Battery.full
     readonly property bool low: Battery.low
     readonly property bool saverMode: root.present && !root.charging && (PowerProfiles.active === "power-saver" || Battery.chargeLimited)
-    readonly property string percentStyle: Settings.batteryPercentStyle !== undefined && Settings.batteryPercentStyle !== "" ? Settings.batteryPercentStyle : "outside"
+    readonly property string percentStyle: {
+        const s = Settings.batteryPercentStyle;
+        if (s === "left" || s === "inside")
+            return s;
+        return "right";
+    }
     readonly property bool showNumber: root.present && Settings.showBatteryPercent
     readonly property bool showInsideNumber: root.showNumber && root.percentStyle === "inside"
-    readonly property bool showOutsideNumber: root.showNumber && root.percentStyle !== "inside"
+    readonly property bool showLeftNumber: root.showNumber && root.percentStyle === "left"
+    readonly property bool showRightNumber: root.showNumber && root.percentStyle === "right"
 
     // Match Font Awesome 7 Free Solid optical weight at Theme.iconSize.
     readonly property int bodyHeight: Math.max(12, Math.min(Theme.iconSize + 1, Theme.barHeight - 7))
@@ -45,10 +51,26 @@ BarButton {
     readonly property color filledTextColor: root.low && !root.charging ? "#ffffff" : "#111111"
 
     highlighted: batteryPopup.shown
-    leftPadding: Theme.iconPadding
-    rightPadding: root.showOutsideNumber ? 6 : Theme.iconPadding
-    contentSpacing: root.showOutsideNumber ? 5 : 0
+    leftPadding: root.showLeftNumber ? 6 : Theme.iconPadding
+    rightPadding: root.showRightNumber ? 6 : Theme.iconPadding
+    contentSpacing: (root.showLeftNumber || root.showRightNumber) ? 5 : 0
     onPrimaryClicked: batteryPopup.toggle()
+
+    BarText {
+        visible: root.showLeftNumber
+        text: root.percent + "%"
+        font.family: Theme.monoFamily
+        font.pixelSize: Theme.fontSizeSmall
+        color: root.low ? "#ff3b30" : Theme.textPrimary
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.durationBase
+                easing.type: Easing.Bezier
+                easing.bezierCurve: Theme.easingCurve
+            }
+        }
+    }
 
     Item {
         id: batteryVisual
@@ -217,7 +239,7 @@ BarButton {
     }
 
     BarText {
-        visible: root.showOutsideNumber
+        visible: root.showRightNumber
         text: root.percent + "%"
         font.family: Theme.monoFamily
         font.pixelSize: Theme.fontSizeSmall

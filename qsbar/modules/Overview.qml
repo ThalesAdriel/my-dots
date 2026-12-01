@@ -108,10 +108,11 @@ Scope {
         value: UiState.overviewOpen
     }
 
+    // Gated Variants destroys all per-monitor full-screen PanelWindows (0 EGL swapchains) while Overview is closed.
     Variants {
         id: overviewVariants
 
-        model: Quickshell.screens
+        model: UiState.overviewOpen ? Quickshell.screens : []
 
         PanelWindow {
             id: root

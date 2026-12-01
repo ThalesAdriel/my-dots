@@ -36,20 +36,20 @@ Scope {
     property bool passwordRevealed: false
 
     function clearInput(): void {
-        if (dialogLoader.item)
-            dialogLoader.item.clearInput();
+        if (windowLoader.item)
+            windowLoader.item.clearInput();
         scope.passwordRevealed = false;
     }
 
     function focusPrompt(): void {
-        if (!scope.active || !dialogLoader.item)
+        if (!scope.active || !windowLoader.item)
             return;
-        dialogLoader.item.focusPrompt();
+        windowLoader.item.focusPrompt();
     }
 
     function submit(): void {
-        if (scope.flow && scope.flow.isResponseRequired && dialogLoader.item) {
-            const response = dialogLoader.item.currentPassword();
+        if (scope.flow && scope.flow.isResponseRequired && windowLoader.item) {
+            const response = windowLoader.item.currentPassword();
             scope.clearInput();
             scope.flow.submit(response);
         }
@@ -61,8 +61,8 @@ Scope {
     }
 
     function triggerShake(): void {
-        if (dialogLoader.item)
-            dialogLoader.item.shake();
+        if (windowLoader.item)
+            windowLoader.item.shake();
     }
 
     // Whatever polkit preselected in flow.selectedIdentity is who authenticates.
@@ -100,47 +100,37 @@ Scope {
             scope.triggerShake();
     }
 
-    PanelWindow {
-        id: window
+    // LazyLoader wraps the PanelWindow itself so 0 full-screen EGL swapchains sit in RAM when idle.
+    LazyLoader {
+        id: windowLoader
 
-        visible: scope.active
+        active: scope.active
 
-        WlrLayershell.namespace: Theme.panelLayerNamespace
-        WlrLayershell.layer: WlrLayer.Overlay
-
-        // Exclusive while it is up.
-        WlrLayershell.keyboardFocus: scope.active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-
-        anchors {
-            top: true
-            bottom: true
-            left: true
-            right: true
+        onItemChanged: {
+            if (windowLoader.item)
+                Qt.callLater(scope.focusPrompt);
         }
 
-        exclusiveZone: -1
-        color: "transparent"
+        PanelWindow {
+            id: window
 
-        // Lazy-loaded so the overlay and card stay out of RAM when no auth request is active.
-        Loader {
-            id: dialogLoader
+            visible: scope.active
 
-            anchors.fill: parent
-            active: scope.active
-            sourceComponent: dialogComponent
+            WlrLayershell.namespace: Theme.panelLayerNamespace
+            WlrLayershell.layer: WlrLayer.Overlay
 
-            onLoaded: Qt.callLater(scope.focusPrompt)
-        }
-    }
+            // Exclusive while it is up.
+            WlrLayershell.keyboardFocus: scope.active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    Component {
-        id: dialogComponent
+            anchors {
+                top: true
+                bottom: true
+                left: true
+                right: true
+            }
 
-        Item {
-            id: keyRoot
-
-            anchors.fill: parent
-            focus: true
+            exclusiveZone: -1
+            color: "transparent"
 
             function clearInput(): void {
                 passwordInput.text = "";
@@ -161,7 +151,13 @@ Scope {
                 shakeAnim.restart();
             }
 
-            Keys.onEscapePressed: scope.cancel()
+            Item {
+                id: keyRoot
+
+                anchors.fill: parent
+                focus: true
+
+                Keys.onEscapePressed: scope.cancel()
 
             // Kept under Hyprland's ignore_alpha (0.1) so real background blur applies cleanly to the dialog card itself.
             Rectangle {
@@ -545,6 +541,7 @@ Scope {
                     }
                 }
             }
+        }
         }
     }
 }

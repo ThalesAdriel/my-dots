@@ -177,7 +177,7 @@ Singleton {
         adapter.showBluetooth = false;
         adapter.showBattery = false;
         adapter.showBatteryPercent = false;
-        adapter.batteryPercentStyle = "outside";
+        adapter.batteryPercentStyle = "right";
         adapter.showRecording = false;
         adapter.showKeyboardLock = false;
         adapter.showNightLight = true;
@@ -284,7 +284,7 @@ Singleton {
             property bool showBluetooth: false
             property bool showBattery: false
             property bool showBatteryPercent: false
-            property string batteryPercentStyle: "outside"
+            property string batteryPercentStyle: "right"
             property bool showRecording: false
             property bool showKeyboardLock: false
             property bool showNightLight: true

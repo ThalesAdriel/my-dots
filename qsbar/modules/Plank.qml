@@ -17,78 +17,77 @@ Scope {
         id: contextMenu
     }
 
-    // Lightweight "+ Pin App..." chooser popup triggered from Plank's ContextMenu.
-    PanelWindow {
-        id: pinPicker
+    // Lazy "+ Pin App..." state on Scope so the PanelWindow + EGL swapchain are 0 bytes when closed.
+    property bool pinPickerShown: false
+    property var pinPickerScreen: null
+    property string pinPickerQuery: ""
 
-        property bool shown: false
-        property string query: ""
+    readonly property var filteredPinApps: {
+        if (!plankRoot.pinPickerShown)
+            return [];
+        const q = plankRoot.pinPickerQuery.trim().toLowerCase();
+        const list = PlankService.unpinnedInstalledApps || [];
+        if (q === "")
+            return list;
+        return list.filter(a => a.name.toLowerCase().indexOf(q) !== -1 || a.id.toLowerCase().indexOf(q) !== -1);
+    }
 
-        readonly property var filteredApps: {
-            if (!pinPicker.shown)
-                return [];
-            const q = pinPicker.query.trim().toLowerCase();
-            const list = PlankService.unpinnedInstalledApps || [];
-            if (q === "")
-                return list;
-            return list.filter(a => a.name.toLowerCase().indexOf(q) !== -1 || a.id.toLowerCase().indexOf(q) !== -1);
-        }
+    function openPinPicker(targetScreen: var): void {
+        PlankService.catalogLoaded = true;
+        plankRoot.pinPickerScreen = targetScreen || null;
+        plankRoot.pinPickerQuery = "";
+        plankRoot.pinPickerShown = true;
+        if (pinPickerWindowLoader.item)
+            pinPickerWindowLoader.item.focusSearch();
+    }
 
-        function openOn(targetScreen: var): void {
-            if (targetScreen)
-                pinPicker.screen = targetScreen;
-            pinPicker.query = "";
-            pinPicker.shown = true;
-            if (pinPickerLoader.item)
-                pinPickerLoader.item.focusSearch();
-        }
+    function closePinPicker(): void {
+        plankRoot.pinPickerShown = false;
+        plankRoot.pinPickerQuery = "";
+        PlankService.catalogLoaded = false;
+        Qt.callLater(gc);
+    }
 
-        function close(): void {
-            pinPicker.shown = false;
-            Qt.callLater(gc);
-        }
+    Loader {
+        id: pinPickerWindowLoader
+        active: plankRoot.pinPickerShown
+        onLoaded: Qt.callLater(() => {
+            if (item)
+                item.focusSearch();
+        })
+        sourceComponent: Component {
+            PanelWindow {
+                id: pinPicker
 
-        WlrLayershell.namespace: Theme.panelLayerNamespace
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: pinPicker.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            function focusSearch(): void {
+                searchInput.text = "";
+                searchInput.forceActiveFocus();
+            }
 
-        anchors {
-            bottom: true
-        }
-        margins.bottom: PlankService.iconSize + 36
+            screen: plankRoot.pinPickerScreen
 
-        exclusiveZone: -1
-        color: "transparent"
-        implicitWidth: 280
-        implicitHeight: 340
-        visible: pinPicker.shown
+            WlrLayershell.namespace: Theme.panelLayerNamespace
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: plankRoot.pinPickerShown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-        HyprlandFocusGrab {
-            windows: [pinPicker]
-            active: pinPicker.shown && pinPicker.visible
-            onCleared: pinPicker.close()
-        }
+            anchors {
+                bottom: true
+            }
+            margins.bottom: PlankService.iconSize + 36
 
-        Loader {
-            id: pinPickerLoader
-            anchors.fill: parent
-            active: pinPicker.shown
-            sourceComponent: pinPickerBody
-            onLoaded: Qt.callLater(() => {
-                if (item)
-                    item.focusSearch();
-            })
-        }
+            exclusiveZone: -1
+            color: "transparent"
+            implicitWidth: 280
+            implicitHeight: 340
+            visible: plankRoot.pinPickerShown
 
-        Component {
-            id: pinPickerBody
+            HyprlandFocusGrab {
+                windows: [pinPicker]
+                active: plankRoot.pinPickerShown && pinPicker.visible
+                onCleared: plankRoot.closePinPicker()
+            }
 
             Rectangle {
-                function focusSearch(): void {
-                    searchInput.text = "";
-                    searchInput.forceActiveFocus();
-                }
-
                 anchors.fill: parent
                 radius: Math.max(Theme.cardRadius, 14)
                 color: Qt.rgba(Theme.popupTint.r, Theme.popupTint.g, Theme.popupTint.b, Math.max(PlankService.dockOpacity, 0.88))
@@ -137,11 +136,11 @@ Scope {
                             font.family: Theme.sansFamily
                             font.pixelSize: Theme.fontSizeSmall
                             clip: true
-                            onTextChanged: pinPicker.query = text
+                            onTextChanged: plankRoot.pinPickerQuery = text
 
                             Keys.onEscapePressed: event => {
                                 event.accepted = true;
-                                pinPicker.close();
+                                plankRoot.closePinPicker();
                             }
 
                             Text {
@@ -160,7 +159,7 @@ Scope {
                         height: parent.height - 68
                         clip: true
                         spacing: 2
-                        model: pinPicker.filteredApps
+                        model: plankRoot.filteredPinApps
 
                         delegate: Rectangle {
                             id: appChoice
@@ -209,7 +208,7 @@ Scope {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     PlankService.pinAppId(appChoice.modelData.id);
-                                    pinPicker.close();
+                                    plankRoot.closePinPicker();
                                 }
                             }
                         }
@@ -217,6 +216,7 @@ Scope {
                 }
             }
         }
+    }
     }
 
     Variants {
@@ -255,8 +255,12 @@ Scope {
             property int dragInsertPinSlot: -1
 
             readonly property bool isAnyDragging: dockWindow.draggingPinIndex >= 0 || dockWindow.draggingUnpinned
-            readonly property bool menuOpenHere: (contextMenu.shown && contextMenu.screen === dockWindow.screen) || (pinPicker.shown && pinPicker.screen === dockWindow.screen)
+            readonly property bool menuOpenHere: (contextMenu.shown && contextMenu.screen === dockWindow.screen) || (plankRoot.pinPickerShown && plankRoot.pinPickerScreen === dockWindow.screen)
             readonly property bool dockRevealed: !dockWindow.autoHide || dockHover.hovered || dockWindow.edgeHovered || dockWindow.revealHeld || dockWindow.menuOpenHere || dropArea.containsDrag || dockWindow.isAnyDragging
+
+            // Screen-space offset of this tightly-sized centered layer surface.
+            readonly property real screenOffsetX: dockWindow.isVertical ? 0 : (((dockWindow.screen ? dockWindow.screen.width : 1920) - dockWindow.width) / 2)
+            readonly property real screenOffsetY: dockWindow.isVertical ? (((dockWindow.screen ? dockWindow.screen.height : 1080) - dockWindow.height) / 2) : 0
 
             // Continuous pointer position along the dock's main axis (in iconFlow coordinates).
             readonly property real pointerAxis: {
@@ -277,29 +281,30 @@ Scope {
                     {
                         label: "Pin App...",
                         icon: Glyphs.plus,
-                        action: () => pinPicker.openOn(dockWindow.screen)
+                        action: () => plankRoot.openPinPicker(dockWindow.screen)
                     }
                 ];
                 if (dockWindow.dockPos === "bottom")
-                    contextMenu.openAbove(dockWindow.screen, localX, dockWindow.edgeMargin + dockPill.height + 8, menuItems);
+                    contextMenu.openAbove(dockWindow.screen, dockWindow.screenOffsetX + localX, dockWindow.edgeMargin + dockPill.height + 8, menuItems);
                 else
-                    contextMenu.openAt(dockWindow.screen, dockWindow.dockPos === "left" ? (dockWindow.edgeMargin + dockPill.width + 8) : (dockWindow.screen.width - dockWindow.edgeMargin - dockPill.width - 216), localY, menuItems);
+                    contextMenu.openAt(dockWindow.screen, dockWindow.dockPos === "left" ? (dockWindow.edgeMargin + dockPill.width + 8) : ((dockWindow.screen ? dockWindow.screen.width : 1920) - dockWindow.edgeMargin - dockPill.width - 216), dockWindow.screenOffsetY + localY, menuItems);
             }
 
             WlrLayershell.namespace: Theme.panelLayerNamespace
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
+            // Anchor ONLY to the active edge so Wayland centers the tight surface automatically (~5x smaller EGL framebuffer).
             anchors {
-                bottom: dockWindow.dockPos === "bottom" || dockWindow.isVertical
-                top: dockWindow.isVertical
-                left: dockWindow.dockPos === "left" || !dockWindow.isVertical
-                right: dockWindow.dockPos === "right" || !dockWindow.isVertical
+                bottom: dockWindow.dockPos === "bottom"
+                top: false
+                left: dockWindow.dockPos === "left"
+                right: dockWindow.dockPos === "right"
             }
 
             exclusiveZone: dockWindow.plankEnabled && !dockWindow.autoHide ? (dockWindow.dockThickness + dockWindow.edgeMargin) : 0
-            implicitWidth: dockWindow.isVertical ? (dockWindow.dockThickness + dockWindow.edgeMargin + dockWindow.liftHeadroom + dockWindow.tooltipHeadroom) : 0
-            implicitHeight: dockWindow.isVertical ? 0 : (dockWindow.dockThickness + dockWindow.edgeMargin + dockWindow.liftHeadroom + dockWindow.tooltipHeadroom)
+            implicitWidth: dockWindow.isVertical ? (dockWindow.dockThickness + dockWindow.edgeMargin + dockWindow.liftHeadroom + dockWindow.tooltipHeadroom) : Math.max(dockPill.width + 80, 240)
+            implicitHeight: dockWindow.isVertical ? Math.max(dockPill.height + 80, 240) : (dockWindow.dockThickness + dockWindow.edgeMargin + dockWindow.liftHeadroom + dockWindow.tooltipHeadroom)
             color: "transparent"
 
             visible: dockWindow.plankEnabled && PlankService.dockItems.length > 0
@@ -652,7 +657,7 @@ Scope {
                                 id: tooltipPill
 
                                 visible: dockWindow.showTooltips && !dockDelegate.isSeparator && (opacity > 0.01)
-                                opacity: (dockWindow.showTooltips && dockDelegate.isHoveredIcon && !contextMenu.shown && !pinPicker.shown) ? 1.0 : 0.0
+                                opacity: (dockWindow.showTooltips && dockDelegate.isHoveredIcon && !contextMenu.shown && !plankRoot.pinPickerShown) ? 1.0 : 0.0
 
                                 anchors.horizontalCenter: !dockWindow.isVertical ? iconHolder.horizontalCenter : undefined
                                 anchors.bottom: dockWindow.dockPos === "bottom" ? iconHolder.top : undefined
@@ -967,6 +972,10 @@ Scope {
                                         const menuItems = [];
 
                                         if (itemData.running) {
+                                            const targetAddresses = (itemData.windows || []).map(w => String(w.address || "")).filter(a => a !== "");
+                                            const targetPids = (itemData.windows || []).map(w => Number(w.pid || 0)).filter(p => p > 1);
+                                            const primaryAddress = targetAddresses.length > 0 ? targetAddresses[0] : "";
+
                                             menuItems.push({
                                                 label: itemData.focused && itemData.windowCount > 1 ? "Next Window" : "Focus Window",
                                                 icon: Glyphs.windowMaximize,
@@ -986,14 +995,22 @@ Scope {
                                             menuItems.push({
                                                 label: "Pin App...",
                                                 icon: Glyphs.plus,
-                                                action: () => pinPicker.openOn(dockWindow.screen)
+                                                action: () => plankRoot.openPinPicker(dockWindow.screen)
                                             });
                                             menuItems.push({ separator: true });
+                                            if (primaryAddress !== "") {
+                                                menuItems.push({
+                                                    label: "Close Window",
+                                                    icon: Glyphs.xmark,
+                                                    destructive: true,
+                                                    action: () => PlankService.closeAddresses([primaryAddress])
+                                                });
+                                            }
                                             menuItems.push({
-                                                label: itemData.windowCount > 1 ? ("Close All (" + itemData.windowCount + ")") : "Close Window",
-                                                icon: Glyphs.xmark,
+                                                label: "Quit Application",
+                                                icon: Glyphs.power,
                                                 destructive: true,
-                                                action: () => PlankService.closeAllWindows(itemData)
+                                                action: () => PlankService.quitApp(targetAddresses, targetPids)
                                             });
                                         } else {
                                             menuItems.push({
@@ -1010,15 +1027,15 @@ Scope {
                                             menuItems.push({
                                                 label: "Pin App...",
                                                 icon: Glyphs.plus,
-                                                action: () => pinPicker.openOn(dockWindow.screen)
+                                                action: () => plankRoot.openPinPicker(dockWindow.screen)
                                             });
                                         }
 
                                         if (dockWindow.dockPos === "bottom") {
-                                            contextMenu.openAbove(dockWindow.screen, mapped.x, dockWindow.edgeMargin + dockPill.height + 8, menuItems);
+                                            contextMenu.openAbove(dockWindow.screen, dockWindow.screenOffsetX + mapped.x, dockWindow.edgeMargin + dockPill.height + 8, menuItems);
                                         } else {
-                                            const mx = dockWindow.dockPos === "left" ? (dockWindow.edgeMargin + dockPill.width + 8) : (dockWindow.screen.width - dockWindow.edgeMargin - dockPill.width - 216);
-                                            contextMenu.openAt(dockWindow.screen, mx, mapped.y, menuItems);
+                                            const mx = dockWindow.dockPos === "left" ? (dockWindow.edgeMargin + dockPill.width + 8) : ((dockWindow.screen ? dockWindow.screen.width : 1920) - dockWindow.edgeMargin - dockPill.width - 216);
+                                            contextMenu.openAt(dockWindow.screen, mx, dockWindow.screenOffsetY + mapped.y, menuItems);
                                         }
                                     }
                                 }

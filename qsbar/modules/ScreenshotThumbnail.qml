@@ -115,44 +115,43 @@ Scope {
         }
     }
 
-    PanelWindow {
-        id: window
+    Loader {
+        id: windowLoader
 
-        screen: {
-            for (const candidate of Quickshell.screens) {
-                if (candidate.name === scope.openedOn)
-                    return candidate;
-            }
-            return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
-        }
+        active: scope.items.length > 0
 
-        anchors {
-            right: true
-            bottom: true
-        }
+        sourceComponent: Component {
+            PanelWindow {
+                id: window
 
-        margins {
-            right: 18
-            bottom: 18
-        }
+                screen: {
+                    for (const candidate of Quickshell.screens) {
+                        if (candidate.name === scope.openedOn)
+                            return candidate;
+                    }
+                    return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
+                }
 
-        WlrLayershell.namespace: "qsbar"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                anchors {
+                    right: true
+                    bottom: true
+                }
 
-        implicitWidth: 180
-        implicitHeight: Math.max(116, scope.items.length * 104 + Math.max(0, scope.items.length - 1) * 10 + 12)
-        exclusiveZone: -1
-        color: "transparent"
-        visible: scope.items.length > 0
+                margins {
+                    right: 18
+                    bottom: 18
+                }
 
-        Loader {
-            id: stackLoader
+                WlrLayershell.namespace: "qsbar"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-            anchors.fill: parent
-            active: scope.items.length > 0
+                implicitWidth: 180
+                implicitHeight: Math.max(116, scope.items.length * 104 + Math.max(0, scope.items.length - 1) * 10 + 12)
+                exclusiveZone: -1
+                color: "transparent"
+                visible: true
 
-            sourceComponent: Component {
                 Column {
                     id: stackCol
 

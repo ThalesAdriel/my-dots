@@ -35,6 +35,7 @@ Scope {
     }
 
     function openPicker(): void {
+        unloadTimer.stop();
         EmojiData.ensureLoaded();
         scope.openedOn = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         scope.searchText = "";
@@ -53,6 +54,7 @@ Scope {
         UiState.keyboardCapture = false;
         scope.searchText = "";
         scope.hoveredIndex = -1;
+        unloadTimer.restart();
         Qt.callLater(gc);
     }
 
@@ -67,8 +69,8 @@ Scope {
         scope.activeCategory = name;
         scope.selectedIndex = 0;
         scope.hoveredIndex = -1;
-        if (contentLoader.item)
-            contentLoader.item.resetScroll();
+        if (windowLoader.item)
+            windowLoader.item.resetScroll();
     }
 
     function stepCategory(delta: int): void {
@@ -84,8 +86,8 @@ Scope {
         const next = Math.max(0, Math.min(count - 1, scope.selectedIndex + delta));
         scope.selectedIndex = next;
         scope.hoveredIndex = -1;
-        if (contentLoader.item)
-            contentLoader.item.scrollToIndex(next);
+        if (windowLoader.item)
+            windowLoader.item.scrollToIndex(next);
     }
 
     function pickEntry(entry: var): void {
@@ -114,8 +116,18 @@ Scope {
 
         interval: 20
         onTriggered: {
-            if (scope.open && contentLoader.item)
-                contentLoader.item.focusSearch();
+            if (scope.open && windowLoader.item)
+                windowLoader.item.focusSearch();
+        }
+    }
+
+    Timer {
+        id: unloadTimer
+
+        interval: 30000
+        onTriggered: {
+            if (!scope.open)
+                EmojiData.unload();
         }
     }
 
@@ -135,60 +147,60 @@ Scope {
         }
     }
 
-    PanelWindow {
-        id: window
+    Loader {
+        id: windowLoader
 
-        screen: {
-            for (const candidate of Quickshell.screens) {
-                if (candidate.name === scope.openedOn)
-                    return candidate;
-            }
-            return null;
+        active: scope.open
+
+        onLoaded: {
+            if (scope.open && item)
+                item.focusSearch();
         }
 
-        WlrLayershell.namespace: Theme.panelLayerNamespace
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: scope.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        sourceComponent: Component {
+            PanelWindow {
+                id: window
 
-        implicitWidth: 444
-        implicitHeight: 452
-        exclusiveZone: 0
-        color: "transparent"
-        visible: scope.open
+                function focusSearch(): void {
+                    searchInput.forceActiveFocus();
+                }
 
-        HyprlandFocusGrab {
-            windows: [window]
-            active: scope.open && window.visible
-            onCleared: scope.closePicker()
-        }
+                function resetScroll(): void {
+                    emojiGrid.contentY = 0;
+                }
 
-        Loader {
-            id: contentLoader
+                function scrollToIndex(idx: int): void {
+                    emojiGrid.positionViewAtIndex(idx, GridView.Contain);
+                }
 
-            anchors.fill: parent
-            active: scope.open
+                screen: {
+                    for (const candidate of Quickshell.screens) {
+                        if (candidate.name === scope.openedOn)
+                            return candidate;
+                    }
+                    return null;
+                }
 
-            onLoaded: {
-                if (scope.open && item)
-                    item.focusSearch();
-            }
+                WlrLayershell.namespace: Theme.panelLayerNamespace
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-            sourceComponent: Component {
+                implicitWidth: 444
+                implicitHeight: 452
+                exclusiveZone: 0
+                color: "transparent"
+                visible: true
+
+                HyprlandFocusGrab {
+                    windows: [window]
+                    active: window.visible
+                    onCleared: scope.closePicker()
+                }
+
                 Rectangle {
                     id: card
 
-                    function focusSearch(): void {
-                        searchInput.forceActiveFocus();
-                    }
-
-                    function resetScroll(): void {
-                        emojiGrid.contentY = 0;
-                    }
-
-                    function scrollToIndex(idx: int): void {
-                        emojiGrid.positionViewAtIndex(idx, GridView.Contain);
-                    }
-
+                    anchors.fill: parent
                     radius: Theme.cardRadius
                     color: Theme.popupBackground
                     border.width: 1

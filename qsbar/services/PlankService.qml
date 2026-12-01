@@ -152,6 +152,7 @@ done`
 
             groups[key].windows.push({
                 address: String(c.address),
+                pid: Number(c.pid || 0),
                 title: String(c.title || cls),
                 workspaceId: c.workspace ? Number(c.workspace.id) : 0,
                 focusHistoryID: Number(c.focusHistoryID !== undefined ? c.focusHistoryID : 999),
@@ -255,8 +256,13 @@ done`
         return result;
     }
 
+    // Lazy flag: desktop app catalog for "+ Pin App..." is only scanned while pinPicker is open.
+    property bool catalogLoaded: false
+
     // Installed desktop apps not currently pinned, for the "+ Pin App" picker.
     readonly property var unpinnedInstalledApps: {
+        if (!root.catalogLoaded)
+            return [];
         const _pinned = root.pinnedApps;
         const _rev = root.revision;
         void (_rev);
@@ -441,12 +447,34 @@ if [ "$keep_mouse" = "1" ] && [ "$prev" != "1" ]; then
     fi
 fi`
 
-    // Switch to a target empty workspace (respecting cursor:no_warps) and launch an app bound to that workspace.
+    // Query live hyprctl clients for the lowest positive workspace ID (1, 2, 3, ...) with ZERO open windows, switch to it, and launch.
     readonly property string launchWorkspaceScript: `using_lua="$1"
 keep_mouse="$2"
-ws="$3"
-mode="$4"
-target="$5"
+mode="$3"
+target="$4"
+ws=$(hyprctl -j clients 2>/dev/null | python3 -c '
+import json, sys
+try:
+    clients = json.load(sys.stdin)
+except Exception:
+    clients = []
+used = set()
+for c in clients:
+    if not isinstance(c, dict):
+        continue
+    if c.get("mapped") is False:
+        continue
+    w = c.get("workspace")
+    if isinstance(w, dict):
+        wid = w.get("id", 0)
+        if isinstance(wid, int) and wid > 0:
+            used.add(wid)
+n = 1
+while n in used:
+    n += 1
+print(n)
+' 2>/dev/null)
+[ -n "$ws" ] || ws="1"
 prev="0"
 if [ "$keep_mouse" = "1" ]; then
     prev=$(hyprctl getoption cursor:no_warps -j 2>/dev/null | sed -n 's/.*"int"[[:space:]]*:[[:space:]]*\\([0-9]*\\).*/\\1/p' | head -n 1)
@@ -481,25 +509,22 @@ if [ "$keep_mouse" = "1" ] && [ "$prev" != "1" ]; then
     fi
 fi`
 
-    function nextEmptyWorkspaceId(): int {
-        const occupied = {};
-        const wsValues = Hyprland.workspaces && Hyprland.workspaces.values ? Hyprland.workspaces.values : [];
-        for (let i = 0; i < wsValues.length; i++) {
-            const w = wsValues[i];
-            if (w && Number(w.id) > 0)
-                occupied[Number(w.id)] = true;
-        }
-        const clientList = root.clients || [];
-        for (let i = 0; i < clientList.length; i++) {
-            const c = clientList[i];
-            if (c && c.mapped && c.workspace && Number(c.workspace.id) > 0)
-                occupied[Number(c.workspace.id)] = true;
-        }
-        let nextId = 1;
-        while (occupied[nextId])
-            nextId++;
-        return nextId;
-    }
+    // Close specific target window addresses directly (never closing the currently focused window by mistake), optionally terminating PIDs.
+    readonly property string closeQuitScript: `mode="$1"; shift
+for token in "$@"; do
+    case "$token" in
+        addr:0x*)
+            addr="\${token#addr:}"
+            hyprctl dispatch closewindow "address:$addr" >/dev/null 2>&1 || true
+            ;;
+        pid:*)
+            if [ "$mode" = "quit" ]; then
+                pid="\${token#pid:}"
+                [ "$pid" -gt 1 ] 2>/dev/null && kill -TERM "$pid" 2>/dev/null || true
+            fi
+            ;;
+    esac
+done`
 
     function focusClient(win: var): void {
         if (!win || !Hypr.isAddress(win.address))
@@ -533,7 +558,6 @@ fi`
         const cmd = String(item.exec || "").trim();
 
         if (root.openNewWorkspace) {
-            const nextWs = String(root.nextEmptyWorkspaceId());
             if (cmd !== "") {
                 Quickshell.execDetached([
                     "sh",
@@ -542,7 +566,6 @@ fi`
                     "qsbar-plank-launch",
                     Hyprland.usingLua ? "1" : "0",
                     root.keepMouse ? "1" : "0",
-                    nextWs,
                     "cmd",
                     cmd
                 ]);
@@ -554,7 +577,6 @@ fi`
                     "qsbar-plank-launch",
                     Hyprland.usingLua ? "1" : "0",
                     root.keepMouse ? "1" : "0",
-                    nextWs,
                     "desktop",
                     String(item.appId)
                 ]);
@@ -585,17 +607,65 @@ fi`
         root.focusClient(wins[0]);
     }
 
+    function closeAddresses(addresses: var): void {
+        if (!Array.isArray(addresses) || addresses.length === 0)
+            return;
+        const args = ["sh", "-c", root.closeQuitScript, "qsbar-plank-close", "close"];
+        for (let i = 0; i < addresses.length; i++) {
+            const addr = String(addresses[i] || "");
+            if (Hypr.isAddress(addr))
+                args.push("addr:" + addr);
+        }
+        if (args.length <= 5)
+            return;
+        Quickshell.execDetached(args);
+        settleTimer.restart();
+    }
+
+    function quitApp(addresses: var, pids: var): void {
+        const args = ["sh", "-c", root.closeQuitScript, "qsbar-plank-quit", "quit"];
+        const seenAddr = {};
+        if (Array.isArray(addresses)) {
+            for (let i = 0; i < addresses.length; i++) {
+                const addr = String(addresses[i] || "");
+                if (Hypr.isAddress(addr) && !seenAddr[addr]) {
+                    seenAddr[addr] = true;
+                    args.push("addr:" + addr);
+                }
+            }
+        }
+        const seenPid = {};
+        if (Array.isArray(pids)) {
+            for (let i = 0; i < pids.length; i++) {
+                const p = Math.round(Number(pids[i]) || 0);
+                if (p > 1 && !seenPid[p]) {
+                    seenPid[p] = true;
+                    args.push("pid:" + String(p));
+                }
+            }
+        }
+        if (args.length <= 5)
+            return;
+        Quickshell.execDetached(args);
+        settleTimer.restart();
+    }
+
     function closeItem(item: var): void {
         if (!item || item.isSeparator || !item.windows || item.windows.length === 0)
             return;
-        Hypr.closeWindow(item.windows[0].address);
+        root.closeAddresses([item.windows[0].address]);
     }
 
     function closeAllWindows(item: var): void {
-        if (!item || item.isSeparator || !item.windows)
+        if (!item || item.isSeparator || !item.windows || item.windows.length === 0)
             return;
-        for (let i = 0; i < item.windows.length; i++)
-            Hypr.closeWindow(item.windows[i].address);
+        root.closeAddresses(item.windows.map(w => w.address));
+    }
+
+    function quitItem(item: var): void {
+        if (!item || item.isSeparator || !item.windows || item.windows.length === 0)
+            return;
+        root.quitApp(item.windows.map(w => w.address), item.windows.map(w => w.pid));
     }
 
     function writePinned(next: var): void {

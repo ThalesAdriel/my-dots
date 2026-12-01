@@ -24,6 +24,7 @@ Scope {
                 focusTimer.stop();
                 reassertFocusTimer.stop();
                 scope.grabSuppressed = false;
+                Qt.callLater(gc);
             }
         }
     }
@@ -33,8 +34,8 @@ Scope {
 
         interval: 20
         onTriggered: {
-            if (KeyboardLockService.locked)
-                keySink.forceActiveFocus();
+            if (KeyboardLockService.locked && lockWindowLoader.item)
+                lockWindowLoader.item.focusKeys();
         }
     }
 
@@ -43,12 +44,12 @@ Scope {
 
         interval: 40
         onTriggered: {
-            if (KeyboardLockService.locked && lockWindow.visible) {
+            if (KeyboardLockService.locked && lockWindowLoader.item) {
                 scope.grabSuppressed = true;
                 Qt.callLater(() => {
-                    if (KeyboardLockService.locked && lockWindow.visible) {
+                    if (KeyboardLockService.locked && lockWindowLoader.item) {
                         scope.grabSuppressed = false;
-                        keySink.forceActiveFocus();
+                        lockWindowLoader.item.focusKeys();
                     }
                 });
             }
@@ -75,79 +76,94 @@ Scope {
         }
     }
 
-    PanelWindow {
-        id: lockWindow
+    Loader {
+        id: lockWindowLoader
 
-        screen: {
-            for (const candidate of Quickshell.screens) {
-                if (candidate.name === KeyboardLockService.openedOn)
-                    return candidate;
-            }
-            return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
+        active: KeyboardLockService.locked
+
+        onLoaded: {
+            if (KeyboardLockService.locked && item)
+                item.focusKeys();
         }
 
-        anchors {
-            top: true
-        }
+        sourceComponent: Component {
+            PanelWindow {
+                id: lockWindow
 
-        margins {
-            top: Theme.barHeight + 18
-        }
+                function focusKeys(): void {
+                    keySink.forceActiveFocus();
+                }
 
-        WlrLayershell.namespace: KeyboardLockService.popupHidden ? "qsbar" : Theme.panelLayerNamespace
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: KeyboardLockService.locked ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+                screen: {
+                    for (const candidate of Quickshell.screens) {
+                        if (candidate.name === KeyboardLockService.openedOn)
+                            return candidate;
+                    }
+                    return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
+                }
 
-        implicitWidth: 432
-        implicitHeight: 68
-        exclusiveZone: 0
-        color: "transparent"
-        visible: KeyboardLockService.locked
+                anchors {
+                    top: true
+                }
 
-        // When the visual pill auto-hides after 5s, let mouse clicks pass through while keeping
-        // the window mapped with exclusive keyboard focus and idle inhibition 100% active.
-        mask: Region {
-            item: KeyboardLockService.popupHidden ? null : pill
-        }
+                margins {
+                    top: Theme.barHeight + 18
+                }
 
-        // Keep the screen awake, visible, and unlocked while cleaning (loaded lazily like IdleToggle).
-        Loader {
-            id: inhibitorLoader
+                WlrLayershell.namespace: KeyboardLockService.popupHidden ? "qsbar" : Theme.panelLayerNamespace
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-            source: "root:/modules/WaylandIdleInhibitor.qml"
-        }
+                implicitWidth: 432
+                implicitHeight: 68
+                exclusiveZone: 0
+                color: "transparent"
+                visible: true
 
-        Binding {
-            target: inhibitorLoader.item
-            property: "window"
-            value: lockWindow
-            when: inhibitorLoader.status === Loader.Ready
-        }
+                // When the visual pill auto-hides after 5s, let mouse clicks pass through while keeping
+                // the window mapped with exclusive keyboard focus and idle inhibition 100% active.
+                mask: Region {
+                    item: KeyboardLockService.popupHidden ? null : pill
+                }
 
-        Binding {
-            target: inhibitorLoader.item
-            property: "enabled"
-            value: KeyboardLockService.locked && lockWindow.visible
-            when: inhibitorLoader.status === Loader.Ready
-        }
+                // Keep the screen awake, visible, and unlocked while cleaning (loaded lazily like IdleToggle).
+                Loader {
+                    id: inhibitorLoader
 
-        // Exclusive Hyprland focus grab so keyboard events never leak to underlying windows.
-        HyprlandFocusGrab {
-            id: focusGrab
+                    source: "root:/modules/WaylandIdleInhibitor.qml"
+                }
 
-            windows: [lockWindow]
-            active: KeyboardLockService.locked && lockWindow.visible && !scope.grabSuppressed
-            onCleared: {
-                if (KeyboardLockService.locked && !scope.grabSuppressed)
-                    reassertFocusTimer.restart();
-            }
-        }
+                Binding {
+                    target: inhibitorLoader.item
+                    property: "window"
+                    value: lockWindow
+                    when: inhibitorLoader.status === Loader.Ready
+                }
 
-        Item {
-            id: keySink
+                Binding {
+                    target: inhibitorLoader.item
+                    property: "enabled"
+                    value: KeyboardLockService.locked && lockWindow.visible
+                    when: inhibitorLoader.status === Loader.Ready
+                }
 
-            anchors.fill: parent
-            focus: true
+                // Exclusive Hyprland focus grab so keyboard events never leak to underlying windows.
+                HyprlandFocusGrab {
+                    id: focusGrab
+
+                    windows: [lockWindow]
+                    active: KeyboardLockService.locked && lockWindow.visible && !scope.grabSuppressed
+                    onCleared: {
+                        if (KeyboardLockService.locked && !scope.grabSuppressed)
+                            reassertFocusTimer.restart();
+                    }
+                }
+
+                Item {
+                    id: keySink
+
+                    anchors.fill: parent
+                    focus: true
 
             Keys.onPressed: event => {
                 const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
@@ -269,6 +285,8 @@ Scope {
                         onActivated: KeyboardLockService.stop()
                     }
                 }
+            }
+        }
             }
         }
     }
