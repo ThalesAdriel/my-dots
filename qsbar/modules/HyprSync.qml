@@ -21,15 +21,22 @@ Scope {
     }
 
     // The same file the dotfiles ship, down to the byte while the timeouts are the defaults.
+    // When Keep awake (caffeine) is active, idle listeners are omitted so hypridle never auto-locks,
+    // turns off displays, or suspends, while manual lock_cmd and before_sleep_cmd keep working.
     readonly property string idleText: {
-        const blocks = ["$power = sh $HOME/.config/hypr/hyprland/scripts/power.sh\n$lock = sh $HOME/.config/quicklock/quicklock", "general {\n    lock_cmd = $lock\n    before_sleep_cmd = $power lock\n    inhibit_sleep = 3\n}"];
-        const listener = (after, lines) => {
-            if (after > 0)
-                blocks.push("listener {\n    timeout = " + after * 60 + "\n" + lines.map(line => "    " + line + "\n").join("") + "}");
-        };
-        listener(root.minutes(Settings.idleLockMinutes), ["on-timeout = $power lock"]);
-        listener(root.minutes(Settings.idleScreenOffMinutes), ["on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"off\" })'", "on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })'"]);
-        listener(root.minutes(Settings.idleSuspendMinutes), ["on-timeout = $power suspend"]);
+        const blocks = [
+            "$power = sh $HOME/.config/hypr/hyprland/scripts/power.sh\n$lock = sh $HOME/.config/quicklock/quicklock",
+            "general {\n    lock_cmd = $lock\n    before_sleep_cmd = $power lock\n    inhibit_sleep = 3\n}"
+        ];
+        if (!Settings.keepAwake) {
+            const listener = (after, lines) => {
+                if (after > 0)
+                    blocks.push("listener {\n    timeout = " + after * 60 + "\n" + lines.map(line => "    " + line + "\n").join("") + "}");
+            };
+            listener(root.minutes(Settings.idleLockMinutes), ["on-timeout = $power lock"]);
+            listener(root.minutes(Settings.idleScreenOffMinutes), ["on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"off\" })'", "on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })'"]);
+            listener(root.minutes(Settings.idleSuspendMinutes), ["on-timeout = $power suspend"]);
+        }
         return blocks.join("\n\n") + "\n";
     }
 
@@ -70,6 +77,14 @@ Scope {
 
         interval: 600
         onTriggered: root.sync()
+    }
+
+    // Hold a systemd-logind idle inhibitor while Keep awake is active, released automatically on exit or toggle off.
+    Process {
+        id: systemdInhibitor
+
+        running: Settings.loaded && Settings.keepAwake
+        command: ["sh", "-c", "if command -v systemd-inhibit >/dev/null 2>&1; then exec systemd-inhibit --what=idle --who=qsbar --why='Keep awake enabled' --mode=block sleep infinity; else exec sleep infinity; fi"]
     }
 
     // Usually symlinks into a dotfiles checkout, like monitors.lua.

@@ -118,6 +118,12 @@ PanelWindow {
             IdleToggle {
             }
 
+            Loader {
+                active: Settings.showKeyboardLock === true
+                visible: active
+                source: "root:/modules/KeyboardLockIndicator.qml"
+            }
+
             Volume {
             }
 

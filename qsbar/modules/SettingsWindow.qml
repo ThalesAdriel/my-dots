@@ -13,48 +13,163 @@ import "root:/services"
 Scope {
     id: scope
 
-    readonly property var pages: [
+    // Exact 5 grouped sections + Advanced at the bottom, separated by horizontal dividers.
+    readonly property var allPages: [
+        // Group 1: Connectivity
+        {
+            key: "wifi",
+            title: "Wi-Fi",
+            glyph: Glyphs.wifi,
+            dividerBefore: false
+        },
+        {
+            key: "bluetooth",
+            title: "Bluetooth",
+            glyph: Glyphs.bluetooth,
+            dividerBefore: false
+        },
+        {
+            key: "network",
+            title: "Network",
+            glyph: Glyphs.networkWired,
+            dividerBefore: false
+        },
+        // Group 2: Notifications, Shell & Bar
+        {
+            key: "notifications",
+            title: "Notifications",
+            glyph: Glyphs.bell,
+            dividerBefore: true
+        },
+        {
+            key: "notificationCenter",
+            title: "Notification Center",
+            glyph: Glyphs.sliders,
+            dividerBefore: false
+        },
         {
             key: "appearance",
             title: "Appearance",
-            glyph: Glyphs.palette
+            glyph: Glyphs.palette,
+            dividerBefore: false
+        },
+        {
+            key: "bar",
+            title: "Bar & Plank",
+            glyph: Glyphs.windowMaximize,
+            dividerBefore: false
+        },
+        {
+            key: "tray",
+            title: "Tray",
+            glyph: "\uf01c",
+            dividerBefore: false
+        },
+        {
+            key: "shelf",
+            title: "Shelf",
+            glyph: "\uf5fd",
+            dividerBefore: false
+        },
+        // Group 3: Display, Wallpaper & Power
+        {
+            key: "displays",
+            title: "Displays",
+            glyph: Glyphs.desktop,
+            dividerBefore: true
         },
         {
             key: "wallpaper",
             title: "Wallpaper",
-            glyph: Glyphs.image
+            glyph: Glyphs.image,
+            dividerBefore: false
         },
         {
-            key: "bar",
-            title: "Bar & Shell",
-            glyph: Glyphs.windowMaximize
+            key: "power",
+            title: "Power",
+            glyph: Glyphs.bolt,
+            dividerBefore: false
+        },
+        // Group 4: Session Security
+        {
+            key: "lock",
+            title: "Lock Screen",
+            glyph: Glyphs.lock,
+            dividerBefore: true
         },
         {
-            key: "displays",
-            title: "Displays & Gaming",
-            glyph: Glyphs.desktop
+            key: "login",
+            title: "Login Screen",
+            glyph: Glyphs.userLock,
+            dividerBefore: false
+        },
+        // Group 5: Input & Startup
+        {
+            key: "keyboard",
+            title: "Keyboard",
+            glyph: "\uf11c",
+            dividerBefore: true
         },
         {
-            key: "connections",
-            title: "Network & Bluetooth",
-            glyph: Glyphs.wifi
+            key: "mouse",
+            title: "Mouse",
+            glyph: "\uf8cc",
+            dividerBefore: false
         },
         {
-            key: "locklogin",
-            title: "Lock & Login",
-            glyph: Glyphs.lock
+            key: "startup",
+            title: "Startup",
+            glyph: Glyphs.apps,
+            dividerBefore: false
         },
+        // Advanced
         {
-            key: "apps",
-            title: "Applications",
-            glyph: Glyphs.apps
-        },
-        {
-            key: "input",
-            title: "Input & Shortcuts",
-            glyph: Glyphs.sliders
+            key: "advanced",
+            title: "Advanced",
+            glyph: Glyphs.gear,
+            dividerBefore: true
         }
     ]
+
+    property bool hwProbed: false
+    property bool hwWifiDetected: true
+    property bool hwBluetoothDetected: true
+
+    readonly property bool showWifiPage: Settings.showAllHardwarePages || (Network.devices.length > 0 ? Network.wifiDevice !== null : scope.hwWifiDetected)
+    readonly property bool showBluetoothPage: Settings.showAllHardwarePages || (Bluetooth.available && scope.hwBluetoothDetected)
+
+    readonly property var pages: {
+        const list = [];
+        for (const entry of scope.allPages) {
+            if (entry.key === "wifi" && !scope.showWifiPage)
+                continue;
+            if (entry.key === "bluetooth" && !scope.showBluetoothPage)
+                continue;
+            list.push(entry);
+        }
+        return list;
+    }
+
+    onPagesChanged: {
+        if (scope.pages.length > 0 && scope.pages.findIndex(entry => entry.key === scope.page) === -1)
+            scope.page = scope.pages.findIndex(entry => entry.key === "appearance") !== -1 ? "appearance" : scope.pages[0].key;
+    }
+
+    // One-shot lightweight sysfs probe so Wi-Fi & Bluetooth tabs auto-hide on desktops without those radios.
+    Process {
+        id: hwProbe
+
+        command: ["sh", "-c", "wifi=0; for d in /sys/class/net/*/wireless /sys/class/ieee80211/*; do [ -e \"$d\" ] && wifi=1 && break; done; bt=0; for d in /sys/class/bluetooth/*; do [ -e \"$d\" ] && bt=1 && break; done; echo \"wifi=$wifi bt=$bt\""]
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = this.text.trim();
+                scope.hwWifiDetected = out.indexOf("wifi=1") !== -1;
+                scope.hwBluetoothDetected = out.indexOf("bt=1") !== -1;
+                scope.hwProbed = true;
+            }
+        }
+    }
 
     // Kept across closing and opening again, so the window comes back on the page it was left on.
     property string page: "appearance"
@@ -94,6 +209,8 @@ Scope {
             if (UiState.settingsOpen) {
                 scope.openedOn = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
                 scope.query = "";
+                if (!scope.hwProbed && !hwProbe.running)
+                    hwProbe.running = true;
             }
 
             // Whichever way it is closed, a text field still holding the focus gets to save before the page under it is torn down.
@@ -120,8 +237,8 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: scope.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-        implicitWidth: Math.min(840, (window.screen ? window.screen.width : 1920) - 48)
-        implicitHeight: Math.min(620, (window.screen ? window.screen.height : 1080) - 96)
+        implicitWidth: Math.min(860, (window.screen ? window.screen.width : 1920) - 48)
+        implicitHeight: Math.min(640, (window.screen ? window.screen.height : 1080) - 96)
 
         exclusiveZone: 0
         color: "transparent"
@@ -180,7 +297,7 @@ Scope {
                 id: card
 
                 readonly property int padding: 16
-                readonly property int sidebarWidth: 188
+                readonly property int sidebarWidth: 196
 
                 anchors.fill: parent
 
@@ -252,9 +369,40 @@ Scope {
 
                     width: card.sidebarWidth
 
-                    readonly property int rowHeight: 30
+                    readonly property int rowHeight: 29
                     readonly property int rowSpacing: 2
+                    readonly property int dividerHeight: 12
                     readonly property int currentIndex: Math.max(scope.pages.findIndex(entry => entry.key === scope.page), 0)
+
+                    function rowY(index: int): real {
+                        let yPos = 0;
+                        for (let i = 0; i <= index && i < scope.pages.length; i++) {
+                            if (scope.pages[i].dividerBefore === true)
+                                yPos += sidebar.dividerHeight;
+                            if (i < index)
+                                yPos += sidebar.rowHeight + sidebar.rowSpacing;
+                        }
+                        return yPos;
+                    }
+
+                    function revealCurrent(): void {
+                        const maxY = Math.max(sidebarFlick.contentHeight - sidebarFlick.height, 0);
+                        if (maxY <= 0)
+                            return;
+                        const top = sidebar.rowY(sidebar.currentIndex);
+                        const bottom = top + sidebar.rowHeight;
+                        if (top < sidebarFlick.contentY + 6) {
+                            sidebarScrollAnim.stop();
+                            sidebarFlick.contentY = Math.max(top - 8, 0);
+                            sidebarFlick.smoothTargetY = sidebarFlick.contentY;
+                        } else if (bottom > sidebarFlick.contentY + sidebarFlick.height - 6) {
+                            sidebarScrollAnim.stop();
+                            sidebarFlick.contentY = Math.min(bottom - sidebarFlick.height + 8, maxY);
+                            sidebarFlick.smoothTargetY = sidebarFlick.contentY;
+                        }
+                    }
+
+                    onCurrentIndexChanged: sidebar.revealCurrent()
 
                     // First in the Tab order, and where typing anywhere in the window lands.
                     TextField {
@@ -267,112 +415,216 @@ Scope {
                         placeholder: "Search"
                     }
 
-                    Item {
+                    // Scrollable grouped sidebar (16 items + 4 horizontal dividers).
+                    Flickable {
+                        id: sidebarFlick
+
                         anchors.top: search.bottom
+                        anchors.bottom: restoreDefaultsBtn.top
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.topMargin: 12
-                        height: pageList.implicitHeight
+                        anchors.topMargin: 10
+                        anchors.bottomMargin: 10
 
-                        // One highlight that slides between rows rather than one per row that blinks on and off.
-                        Rectangle {
-                            width: parent.width
-                            height: sidebar.rowHeight
-                            y: sidebar.currentIndex * (sidebar.rowHeight + sidebar.rowSpacing)
-                            radius: Theme.radius
-                            color: Theme.accent
-                            opacity: scope.query !== "" ? 0.3 : 1
+                        clip: true
+                        contentWidth: width
+                        contentHeight: pageList.implicitHeight
+                        boundsBehavior: Flickable.StopAtBounds
+                        flickableDirection: Flickable.VerticalFlick
+                        interactive: true
 
-                            Behavior on y {
-                                NumberAnimation {
-                                    duration: Theme.durationBase
-                                    easing.type: Easing.Bezier
-                                    easing.bezierCurve: Theme.easingCurve
+                        property real smoothTargetY: 0
+
+                        onDraggingChanged: {
+                            if (sidebarFlick.dragging)
+                                sidebarScrollAnim.stop();
+                        }
+
+                        NumberAnimation {
+                            id: sidebarScrollAnim
+
+                            target: sidebarFlick
+                            property: "contentY"
+                            duration: 160
+                            easing.type: Easing.OutCubic
+                        }
+
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            orientation: Qt.Vertical
+
+                            onWheel: event => {
+                                const maxY = Math.max(sidebarFlick.contentHeight - sidebarFlick.height, 0);
+                                if (maxY <= 0) {
+                                    event.accepted = false;
+                                    return;
                                 }
-                            }
 
-                            Behavior on opacity {
-                                NumberAnimation {
-                                    duration: Theme.durationFast
+                                const speed = Math.min(Math.max(Settings.settingsScrollSpeed, 0.4), 2.5);
+                                const rawDelta = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120) * 72;
+                                const delta = rawDelta * speed;
+                                const base = sidebarScrollAnim.running ? sidebarFlick.smoothTargetY : sidebarFlick.contentY;
+                                const next = Math.min(Math.max(base - delta, 0), maxY);
+
+                                if (next === base && !sidebarScrollAnim.running) {
+                                    event.accepted = false;
+                                    return;
                                 }
+
+                                sidebarFlick.smoothTargetY = next;
+                                sidebarScrollAnim.stop();
+                                if (Settings.smoothScrolling) {
+                                    sidebarScrollAnim.from = sidebarFlick.contentY;
+                                    sidebarScrollAnim.to = next;
+                                    sidebarScrollAnim.start();
+                                } else {
+                                    sidebarFlick.contentY = next;
+                                }
+                                event.accepted = true;
                             }
                         }
 
-                        Column {
-                            id: pageList
+                        Item {
+                            width: sidebarFlick.width - (sidebarScrollIndicator.visible ? 6 : 0)
+                            height: pageList.implicitHeight
 
-                            width: parent.width
-                            spacing: sidebar.rowSpacing
+                            // One highlight that slides between rows rather than one per row that blinks on and off.
+                            Rectangle {
+                                width: parent.width
+                                height: sidebar.rowHeight
+                                y: sidebar.rowY(sidebar.currentIndex)
+                                radius: Theme.radius
+                                color: Theme.accent
+                                opacity: scope.query !== "" ? 0.3 : 1
 
-                            Repeater {
-                                model: scope.pages
-
-                                delegate: Rectangle {
-                                    id: entry
-
-                                    required property var modelData
-                                    required property int index
-
-                                    readonly property bool current: sidebar.currentIndex === entry.index
-
-                                    width: parent.width
-                                    height: sidebar.rowHeight
-                                    radius: Theme.radius
-                                    color: !entry.current && entryMouse.containsMouse ? Theme.fillHover : "transparent"
-
-                                    IconText {
-                                        id: entryIcon
-
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 6
-                                        anchors.verticalCenter: parent.verticalCenter
-
-                                        fillBarHeight: false
-                                        width: 22
-                                        text: entry.modelData.glyph
-                                        color: entry.current ? Theme.textPrimary : Theme.textSecondary
-                                        font.pixelSize: Theme.fontSizeSmall
+                                Behavior on y {
+                                    NumberAnimation {
+                                        duration: Theme.durationBase
+                                        easing.type: Easing.Bezier
+                                        easing.bezierCurve: Theme.easingCurve
                                     }
+                                }
 
-                                    Text {
-                                        anchors.left: entryIcon.right
-                                        anchors.right: parent.right
-                                        anchors.leftMargin: 8
-                                        anchors.rightMargin: 8
-                                        anchors.verticalCenter: parent.verticalCenter
-
-                                        text: entry.modelData.title
-                                        color: entry.current ? Theme.textPrimary : Theme.textSecondary
-                                        font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        font.weight: entry.current ? Theme.fontWeightStrong : Theme.fontWeightNormal
-                                        elide: Text.ElideRight
+                                Behavior on opacity {
+                                    NumberAnimation {
+                                        duration: Theme.durationFast
                                     }
+                                }
+                            }
 
-                                    // showPage takes the focus first.
-                                    MouseArea {
-                                        id: entryMouse
+                            Column {
+                                id: pageList
 
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        onClicked: scope.showPage(entry.modelData.key)
+                                width: parent.width
+                                spacing: sidebar.rowSpacing
+
+                                Repeater {
+                                    model: scope.pages
+
+                                    delegate: Column {
+                                        id: entryCol
+
+                                        required property var modelData
+                                        required property int index
+
+                                        readonly property bool current: sidebar.currentIndex === entryCol.index
+
+                                        width: parent.width
+                                        spacing: 0
+
+                                        // Clean vertical spacing between category groups (no visible line)
+                                        Item {
+                                            width: parent.width
+                                            height: sidebar.dividerHeight
+                                            visible: entryCol.modelData.dividerBefore === true
+                                        }
+
+                                        Rectangle {
+                                            id: entry
+
+                                            width: parent.width
+                                            height: sidebar.rowHeight
+                                            radius: Theme.radius
+                                            color: !entryCol.current && entryMouse.containsMouse ? Theme.fillHover : "transparent"
+
+                                            IconText {
+                                                id: entryIcon
+
+                                                anchors.left: parent.left
+                                                anchors.leftMargin: 6
+                                                anchors.verticalCenter: parent.verticalCenter
+
+                                                fillBarHeight: false
+                                                width: 22
+                                                text: entryCol.modelData.glyph
+                                                color: entryCol.current ? Theme.textPrimary : Theme.textSecondary
+                                                font.pixelSize: Theme.fontSizeSmall
+                                            }
+
+                                            Text {
+                                                anchors.left: entryIcon.right
+                                                anchors.right: parent.right
+                                                anchors.leftMargin: 8
+                                                anchors.rightMargin: 8
+                                                anchors.verticalCenter: parent.verticalCenter
+
+                                                text: entryCol.modelData.title
+                                                color: entryCol.current ? Theme.textPrimary : Theme.textSecondary
+                                                font.family: Theme.sansFamily
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                font.weight: entryCol.current ? Theme.fontWeightStrong : Theme.fontWeightNormal
+                                                elide: Text.ElideRight
+                                            }
+
+                                            MouseArea {
+                                                id: entryMouse
+
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                onClicked: scope.showPage(entryCol.modelData.key)
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                Rectangle {
-                    id: divider
+                    // Thin indicator for the scrollable sidebar (sibling of Flickable so it stays in viewport coordinates).
+                    Rectangle {
+                        id: sidebarScrollIndicator
 
-                    anchors.top: sidebar.top
-                    anchors.bottom: sidebar.bottom
-                    anchors.left: sidebar.right
-                    anchors.leftMargin: card.padding
+                        readonly property real maxY: Math.max(sidebarFlick.contentHeight - sidebarFlick.height, 0)
+                        readonly property real thumbH: Math.max(Math.min(sidebarFlick.visibleArea.heightRatio * sidebarFlick.height, sidebarFlick.height), 24)
+                        readonly property real travel: Math.max(sidebarFlick.height - thumbH, 1)
 
-                    width: 1
-                    color: Theme.fillTrack
+                        anchors.right: sidebarFlick.right
+                        y: sidebarFlick.y + (maxY > 0 ? Math.min(Math.max(sidebarFlick.contentY / maxY, 0), 1) * travel : 0)
+                        width: 3
+                        height: thumbH
+                        radius: Theme.pill(width)
+                        color: Theme.textMuted
+                        visible: sidebarFlick.visibleArea.heightRatio < 1
+                        opacity: sidebarFlick.moving || sidebarScrollAnim.running ? 0.9 : 0.4
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Theme.durationBase
+                            }
+                        }
+                    }
+
+                    // Only the shell's own look.
+                    PanelButton {
+                        id: restoreDefaultsBtn
+
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 28
+                        label: "Restore defaults"
+                        onActivated: Settings.restoreDefaults()
+                    }
                 }
 
                 Flickable {
@@ -380,7 +632,7 @@ Scope {
 
                     anchors.top: header.bottom
                     anchors.bottom: parent.bottom
-                    anchors.left: divider.right
+                    anchors.left: sidebar.right
                     anchors.right: parent.right
                     anchors.topMargin: 14
                     anchors.bottomMargin: card.padding
@@ -472,9 +724,13 @@ Scope {
 
                             pageArea.smoothTargetY = next;
                             smoothScrollAnim.stop();
-                            smoothScrollAnim.from = pageArea.contentY;
-                            smoothScrollAnim.to = next;
-                            smoothScrollAnim.start();
+                            if (Settings.smoothScrolling) {
+                                smoothScrollAnim.from = pageArea.contentY;
+                                smoothScrollAnim.to = next;
+                                smoothScrollAnim.start();
+                            } else {
+                                pageArea.contentY = next;
+                            }
                             event.accepted = true;
                         }
                     }
@@ -494,16 +750,6 @@ Scope {
                             onPageRequested: key => scope.showPage(key)
                         }
                     }
-                }
-
-                // Only the shell's own look.
-                PanelButton {
-                    anchors.left: sidebar.left
-                    anchors.right: sidebar.right
-                    anchors.bottom: sidebar.bottom
-                    height: 28
-                    label: "Restore defaults"
-                    onActivated: Settings.restoreDefaults()
                 }
 
                 // Interactive thin scrollbar: hover widens it slightly, click or drag moves the scroll position directly.

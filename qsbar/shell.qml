@@ -8,6 +8,7 @@ ShellRoot {
     Component.onCompleted: {
         SystemTheme.followAccent();
         Network.enforceStartupPolicy();
+        CopySound.init();
     }
 
     Variants {
@@ -17,7 +18,13 @@ ShellRoot {
         }
     }
 
+    Plank {
+    }
+
     NotificationPopups {
+    }
+
+    ScreenshotThumbnail {
     }
 
     // One instance, not one per output.
@@ -25,6 +32,15 @@ ShellRoot {
     }
 
     PolkitDialog {
+    }
+
+    EmojiPicker {
+    }
+
+    Shelf {
+    }
+
+    KeyboardLock {
     }
 
     // The idle timeouts and game options go out to hypridle and Hyprland as files.

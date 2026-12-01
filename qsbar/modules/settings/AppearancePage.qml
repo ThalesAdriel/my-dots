@@ -742,7 +742,23 @@ Column {
     }
 
     Group {
-        title: "Accent and hover"
+        title: "Style & accent"
+
+        ChoiceRow {
+            label: "Appearance mode"
+            options: [
+                {
+                    value: "prefer-dark",
+                    label: "Dark"
+                },
+                {
+                    value: "prefer-light",
+                    label: "Light"
+                }
+            ]
+            current: SystemTheme.colorScheme
+            onPicked: value => SystemTheme.set("color_scheme", value)
+        }
 
         SwatchRow {
             label: "Accent colour"
@@ -750,76 +766,27 @@ Column {
             current: Settings.accentColor
             onPicked: value => Settings.accentColor = value
         }
-
-        SliderRow {
-            label: "Hover opacity"
-            value: Settings.hoverOpacity
-            minimum: 0
-            maximum: 0.6
-            decimals: 2
-            onAdjusted: newValue => Settings.hoverOpacity = newValue
-        }
-
-        SliderRow {
-            label: "Hover corner radius"
-            value: Settings.hoverRadius
-            minimum: 0
-            maximum: 20
-            suffix: "px"
-            onAdjusted: newValue => Settings.hoverRadius = Math.round(newValue)
-        }
     }
 
     Group {
-        title: "Panels"
+        title: "Rounding"
 
-        SwatchRow {
-            label: "Surface colour"
-            options: SettingsContext.surfaceColors
-            current: Settings.surfaceColor
-            onPicked: value => Settings.surfaceColor = value
+        SliderRow {
+            label: "Bar corner radius"
+            value: Settings.barRadius
+            minimum: 0
+            maximum: 20
+            suffix: "px"
+            onAdjusted: newValue => Settings.barRadius = Math.round(newValue)
         }
 
         SliderRow {
-            label: "Opacity"
-            value: Settings.panelOpacity
-            minimum: 0.3
-            maximum: 1
-            decimals: 2
-            onAdjusted: newValue => Settings.panelOpacity = newValue
-        }
-
-        SliderRow {
-            label: "Corner radius"
+            label: "Panel corner radius"
             value: Settings.panelRadius
             minimum: 0
             maximum: 24
             suffix: "px"
             onAdjusted: newValue => Settings.panelRadius = Math.round(newValue)
-        }
-
-        SliderRow {
-            label: "Distance from bar"
-            value: Settings.panelGap
-            minimum: 0
-            maximum: 24
-            suffix: "px"
-            onAdjusted: newValue => Settings.panelGap = Math.round(newValue)
-        }
-
-        ToggleRow {
-            label: "Background blur"
-            checked: Settings.panelBlur
-            onToggled: Settings.panelBlur = !Settings.panelBlur
-        }
-
-        ButtonRow {
-            label: "Match bar colour and opacity"
-            enabledAction: Settings.surfaceColor !== Settings.barColor || Settings.panelOpacity !== Settings.barOpacity
-            onTriggered: {
-                Settings.surfaceColor = Settings.barColor;
-                Settings.panelOpacity = Settings.barOpacity;
-            }
         }
     }
     }

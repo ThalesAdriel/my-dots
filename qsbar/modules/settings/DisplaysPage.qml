@@ -21,10 +21,6 @@ Column {
                 label: "Displays"
             },
             {
-                value: "idle",
-                label: "Idle"
-            },
-            {
                 value: "gaming",
                 label: "Gaming"
             }
@@ -41,49 +37,6 @@ Column {
         sourceComponent: DisplayManager {
             Component.onCompleted: Displays.watching = true
             Component.onDestruction: Displays.watching = false
-        }
-    }
-
-    Column {
-        id: idleTab
-
-        readonly property string searchTitle: "Idle power sleep suspend lock screen"
-        readonly property bool hit: SettingsContext.searching && SettingsContext.anyHit(idleTab.children)
-
-        width: parent.width
-        spacing: 18
-        visible: SettingsContext.searching ? idleTab.hit : displaysPage.tab === "idle"
-
-        // hypridle's timeouts, which only run while keep awake, the cup in the bar, is off.
-        Group {
-            title: "Idle"
-
-            SliderRow {
-                label: "Lock after"
-                value: Settings.idleLockMinutes
-                minimum: 0
-                maximum: 60
-                valueText: Settings.idleLockMinutes === 0 ? "never" : Settings.idleLockMinutes + " min"
-                onAdjusted: newValue => Settings.idleLockMinutes = Math.round(newValue)
-            }
-
-            SliderRow {
-                label: "Turn screens off after"
-                value: Settings.idleScreenOffMinutes
-                minimum: 0
-                maximum: 60
-                valueText: Settings.idleScreenOffMinutes === 0 ? "never" : Settings.idleScreenOffMinutes + " min"
-                onAdjusted: newValue => Settings.idleScreenOffMinutes = Math.round(newValue)
-            }
-
-            SliderRow {
-                label: "Suspend after"
-                value: Settings.idleSuspendMinutes
-                minimum: 0
-                maximum: 120
-                valueText: Settings.idleSuspendMinutes === 0 ? "never" : Settings.idleSuspendMinutes + " min"
-                onAdjusted: newValue => Settings.idleSuspendMinutes = Math.round(newValue)
-            }
         }
     }
 

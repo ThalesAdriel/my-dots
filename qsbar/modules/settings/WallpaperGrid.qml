@@ -17,10 +17,20 @@ Column {
     signal picked(string path)
 
     readonly property int across: 4
-    readonly property real tileWidth: Math.floor((grid.width - tiles.spacing * (grid.across - 1)) / grid.across)
+    readonly property int tileSpacing: 8
+    readonly property real tileWidth: Math.max(Math.floor((grid.width - grid.tileSpacing * (grid.across - 1)) / grid.across), 48)
+    readonly property real tileHeight: Math.round(grid.tileWidth * 9 / 16)
+    readonly property real maxExpandedHeight: Math.round(grid.tileHeight * 3.5 + grid.tileSpacing * 3)
+
+    onExpandedChanged: {
+        if (!grid.expanded)
+            Qt.callLater(gc);
+    }
 
     // Folded, what is chosen comes first.
     readonly property var shown: {
+        if (SettingsContext.searching)
+            return [];
         const images = Wallpaper.images;
         if (grid.expanded)
             return images;
@@ -53,25 +63,42 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             label: "Rescan (" + Wallpaper.images.length + ")"
             onActivated: {
-                Wallpaper.scan();
+                Wallpaper.rescan();
                 Wallpaper.refresh();
             }
         }
     }
 
-    Flow {
+    // Virtualized GridView keeps RAM & GPU texture usage bounded even for folders with hundreds of wallpapers.
+    GridView {
         id: tiles
 
         // Where the arrows are, as an index into the pictures; one Tab stop for the grid, like the swatches.
         property int cursor: 0
 
         function move(delta: int): void {
+            if (grid.shown.length === 0)
+                return;
             tiles.cursor = Math.min(Math.max(tiles.cursor + delta, 0), grid.shown.length - 1);
+            tiles.positionViewAtIndex(tiles.cursor, GridView.Contain);
         }
 
-        width: parent.width
-        spacing: 8
+        width: parent.width + grid.tileSpacing
+        height: {
+            if (grid.shown.length === 0)
+                return 0;
+            const rows = Math.ceil(grid.shown.length / grid.across);
+            const natural = rows * (grid.tileHeight + grid.tileSpacing) - grid.tileSpacing;
+            return grid.expanded ? Math.min(natural, grid.maxExpandedHeight) : natural;
+        }
+        cellWidth: grid.tileWidth + grid.tileSpacing
+        cellHeight: grid.tileHeight + grid.tileSpacing
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: grid.expanded && contentHeight > height
+        cacheBuffer: Math.max(Math.round(grid.tileHeight * 1.5), 140)
         visible: grid.shown.length > 0
+        model: (SettingsContext.searching || !grid.visible) ? [] : grid.shown
 
         activeFocusOnTab: grid.shown.length > 0
         onActiveFocusChanged: {
@@ -79,47 +106,61 @@ Column {
                 return;
             const at = grid.shown.findIndex(path => grid.selected.indexOf(path) !== -1);
             tiles.cursor = Math.max(at, 0);
+            tiles.positionViewAtIndex(tiles.cursor, GridView.Contain);
         }
         Keys.onLeftPressed: tiles.move(-1)
         Keys.onRightPressed: tiles.move(1)
         Keys.onUpPressed: tiles.move(-grid.across)
         Keys.onDownPressed: tiles.move(grid.across)
-        Keys.onReturnPressed: grid.picked(grid.shown[tiles.cursor])
-        Keys.onEnterPressed: grid.picked(grid.shown[tiles.cursor])
-        Keys.onSpacePressed: grid.picked(grid.shown[tiles.cursor])
+        Keys.onReturnPressed: {
+            if (tiles.cursor >= 0 && tiles.cursor < grid.shown.length)
+                grid.picked(grid.shown[tiles.cursor]);
+        }
+        Keys.onEnterPressed: {
+            if (tiles.cursor >= 0 && tiles.cursor < grid.shown.length)
+                grid.picked(grid.shown[tiles.cursor]);
+        }
+        Keys.onSpacePressed: {
+            if (tiles.cursor >= 0 && tiles.cursor < grid.shown.length)
+                grid.picked(grid.shown[tiles.cursor]);
+        }
 
-        Repeater {
-            model: SettingsContext.searching ? [] : grid.shown
+        delegate: Item {
+            id: cell
 
-            delegate: Rectangle {
+            required property string modelData
+            required property int index
+
+            width: tiles.cellWidth
+            height: tiles.cellHeight
+
+            Rectangle {
                 id: tile
 
-                required property string modelData
-                required property int index
-
-                readonly property bool chosen: grid.selected.indexOf(tile.modelData) !== -1
+                readonly property bool chosen: grid.selected.indexOf(cell.modelData) !== -1
 
                 width: grid.tileWidth
-                height: Math.round(grid.tileWidth * 9 / 16)
+                height: grid.tileHeight
                 radius: Theme.radius
                 color: Theme.fillTrack
 
                 FocusRing {
-                    visible: tiles.activeFocus && tiles.cursor === tile.index
+                    visible: tiles.activeFocus && tiles.cursor === cell.index
                 }
 
                 Image {
                     id: picture
 
                     // The picture itself only until its thumbnail exists.
-                    readonly property string thumbnail: Wallpaper.thumbnail(tile.modelData)
+                    readonly property string thumbnail: Wallpaper.thumbnail(cell.modelData)
                     readonly property bool keepable: picture.status === Image.Ready && picture.thumbnail === "" && picture.width > 0 && picture.Window.window !== null
 
                     anchors.fill: parent
                     anchors.margins: tile.chosen ? 3 : 0
 
-                    source: picture.thumbnail !== "" ? picture.thumbnail : Wallpaper.fileUrl(tile.modelData)
+                    source: picture.thumbnail !== "" ? picture.thumbnail : Wallpaper.fileUrl(cell.modelData)
                     sourceSize.width: 256
+                    sourceSize.height: 144
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: false
@@ -127,10 +168,10 @@ Column {
 
                     onKeepableChanged: {
                         if (picture.keepable)
-                            Wallpaper.keep(tile.modelData, picture);
+                            Wallpaper.keep(cell.modelData, picture);
                     }
 
-                    opacity: tile.chosen || tileMouse.containsMouse || (tiles.activeFocus && tiles.cursor === tile.index) ? 1 : 0.72
+                    opacity: tile.chosen || tileMouse.containsMouse || (tiles.activeFocus && tiles.cursor === cell.index) ? 1 : 0.72
 
                     Behavior on opacity {
                         NumberAnimation {
@@ -152,7 +193,7 @@ Column {
                     id: tileMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: grid.picked(tile.modelData)
+                    onClicked: grid.picked(cell.modelData)
                 }
             }
         }

@@ -19,6 +19,8 @@ Singleton {
         repeat_rate: 35,
         sensitivity: 0.3,
         accel_profile: "flat",
+        natural_scroll: false,
+        scroll_factor: 1.0,
         touchpad: {
             natural_scroll: true,
             disable_while_typing: true,
@@ -34,6 +36,8 @@ Singleton {
     property int repeatRate: root.defaults.repeat_rate
     property real sensitivity: root.defaults.sensitivity
     property string accelProfile: root.defaults.accel_profile
+    property bool naturalScroll: root.defaults.natural_scroll
+    property real scrollFactor: root.defaults.scroll_factor
     property bool touchpadNaturalScroll: root.defaults.touchpad.natural_scroll
     property bool touchpadDisableWhileTyping: root.defaults.touchpad.disable_while_typing
     property bool touchpadClickfingerBehavior: root.defaults.touchpad.clickfinger_behavior
@@ -83,6 +87,8 @@ Singleton {
             repeat_rate: root.clampInt(root.repeatRate, 10, 100, root.defaults.repeat_rate),
             sensitivity: root.clampReal(root.sensitivity, -1.0, 1.0, root.defaults.sensitivity, 2),
             accel_profile: root.sanitizeAccel(root.accelProfile),
+            natural_scroll: root.naturalScroll === true,
+            scroll_factor: root.clampReal(root.scrollFactor, 0.2, 3.0, root.defaults.scroll_factor, 2),
             touchpad: {
                 natural_scroll: root.touchpadNaturalScroll === true,
                 disable_while_typing: root.touchpadDisableWhileTyping === true,
@@ -104,6 +110,8 @@ Singleton {
             "\t\trepeat_rate = " + state.repeat_rate + ",",
             "\t\tsensitivity = " + state.sensitivity + ",",
             '\t\taccel_profile = "' + root.escapeLua(state.accel_profile) + '",',
+            "\t\tnatural_scroll = " + (state.natural_scroll ? "true" : "false") + ",",
+            "\t\tscroll_factor = " + state.scroll_factor + ",",
             "\t\ttouchpad = {",
             "\t\t\tnatural_scroll = " + (tp.natural_scroll ? "true" : "false") + ",",
             "\t\t\tdisable_while_typing = " + (tp.disable_while_typing ? "true" : "false") + ",",
@@ -126,6 +134,8 @@ Singleton {
             "keyword input:repeat_rate " + state.repeat_rate,
             "keyword input:sensitivity " + state.sensitivity,
             "keyword input:accel_profile " + state.accel_profile,
+            "keyword input:natural_scroll " + (state.natural_scroll ? "true" : "false"),
+            "keyword input:scroll_factor " + state.scroll_factor,
             "keyword input:touchpad:natural_scroll " + (tp.natural_scroll ? "true" : "false"),
             "keyword input:touchpad:disable_while_typing " + (tp.disable_while_typing ? "true" : "false"),
             "keyword input:touchpad:clickfinger_behavior " + (tp.clickfinger_behavior ? "true" : "false"),
@@ -169,6 +179,8 @@ Singleton {
         root.repeatRate = root.clampInt(src.repeat_rate, 10, 100, d.repeat_rate);
         root.sensitivity = root.clampReal(src.sensitivity, -1.0, 1.0, d.sensitivity, 2);
         root.accelProfile = src.accel_profile !== undefined ? root.sanitizeAccel(src.accel_profile) : d.accel_profile;
+        root.naturalScroll = typeof src.natural_scroll === "boolean" ? src.natural_scroll : d.natural_scroll;
+        root.scrollFactor = root.clampReal(src.scroll_factor, 0.2, 3.0, d.scroll_factor, 2);
         root.touchpadNaturalScroll = typeof tp.natural_scroll === "boolean" ? tp.natural_scroll : d.touchpad.natural_scroll;
         root.touchpadDisableWhileTyping = typeof tp.disable_while_typing === "boolean" ? tp.disable_while_typing : d.touchpad.disable_while_typing;
         root.touchpadClickfingerBehavior = typeof tp.clickfinger_behavior === "boolean" ? tp.clickfinger_behavior : d.touchpad.clickfinger_behavior;
@@ -210,6 +222,8 @@ Singleton {
     onRepeatRateChanged: root.scheduleSave()
     onSensitivityChanged: root.scheduleSave()
     onAccelProfileChanged: root.scheduleSave()
+    onNaturalScrollChanged: root.scheduleSave()
+    onScrollFactorChanged: root.scheduleSave()
     onTouchpadNaturalScrollChanged: root.scheduleSave()
     onTouchpadDisableWhileTypingChanged: root.scheduleSave()
     onTouchpadClickfingerBehaviorChanged: root.scheduleSave()

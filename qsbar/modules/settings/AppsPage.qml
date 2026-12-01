@@ -9,7 +9,7 @@ import "root:/services"
 Column {
     id: appsPage
 
-    property string tab: "defaults"
+    property string tab: "startup"
 
     spacing: 18
 
@@ -19,12 +19,12 @@ Column {
     SubTabs {
         tabs: [
             {
-                value: "defaults",
-                label: "Default apps"
-            },
-            {
                 value: "startup",
                 label: "Startup apps"
+            },
+            {
+                value: "defaults",
+                label: "Default apps"
             }
         ]
         current: appsPage.tab

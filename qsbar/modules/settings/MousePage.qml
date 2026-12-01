@@ -7,6 +7,8 @@ import "root:/components"
 import "root:/services"
 
 Column {
+    id: mousePage
+
     spacing: 18
 
     PanelMessage {
@@ -14,55 +16,6 @@ Column {
         visible: InputConfig.lastError !== "" && !SettingsContext.searching
         warning: true
         text: InputConfig.lastError
-    }
-
-    Group {
-        title: "Keyboard"
-
-        FieldRow {
-            label: "Layout"
-            value: InputConfig.kbLayout
-            placeholder: "br"
-            onCommitted: text => {
-                const cleaned = InputConfig.sanitizeKeymap(text, InputConfig.defaults.kb_layout);
-                InputConfig.kbLayout = cleaned;
-            }
-        }
-
-        FieldRow {
-            label: "Variant"
-            value: InputConfig.kbVariant
-            placeholder: "abnt2"
-            onCommitted: text => {
-                InputConfig.kbVariant = InputConfig.sanitizeKeymap(text, "");
-            }
-        }
-
-        ToggleRow {
-            label: "NumLock on startup"
-            checked: InputConfig.numlockByDefault
-            onToggled: InputConfig.numlockByDefault = !InputConfig.numlockByDefault
-        }
-
-        SliderRow {
-            label: "Repeat delay"
-            value: InputConfig.repeatDelay
-            minimum: 100
-            maximum: 1000
-            decimals: 0
-            suffix: " ms"
-            onAdjusted: newValue => InputConfig.repeatDelay = Math.round(newValue / 10) * 10
-        }
-
-        SliderRow {
-            label: "Repeat rate"
-            value: InputConfig.repeatRate
-            minimum: 10
-            maximum: 100
-            decimals: 0
-            suffix: "/s"
-            onAdjusted: newValue => InputConfig.repeatRate = Math.round(newValue)
-        }
     }
 
     Group {
@@ -78,11 +31,11 @@ Column {
         }
 
         ChoiceRow {
-            label: "Acceleration profile"
+            label: "Pointer acceleration"
             current: InputConfig.accelProfile
             options: [
                 {
-                    label: "Flat",
+                    label: "Flat (Off)",
                     value: "flat"
                 },
                 {
@@ -91,6 +44,22 @@ Column {
                 }
             ]
             onPicked: value => InputConfig.accelProfile = String(value)
+        }
+
+        ToggleRow {
+            label: "Reverse / natural scrolling"
+            checked: InputConfig.naturalScroll
+            onToggled: InputConfig.naturalScroll = !InputConfig.naturalScroll
+        }
+
+        SliderRow {
+            label: "Mouse scroll speed"
+            value: InputConfig.scrollFactor
+            minimum: 0.2
+            maximum: 3.0
+            decimals: 2
+            suffix: "x"
+            onAdjusted: newValue => InputConfig.scrollFactor = Math.round(newValue * 20) / 20
         }
     }
 
@@ -116,13 +85,33 @@ Column {
         }
 
         SliderRow {
-            label: "Scroll speed"
+            label: "Touchpad scroll speed"
             value: InputConfig.touchpadScrollFactor
             minimum: 0.1
             maximum: 2.0
             decimals: 2
             suffix: "x"
             onAdjusted: newValue => InputConfig.touchpadScrollFactor = Math.round(newValue * 20) / 20
+        }
+    }
+
+    Group {
+        title: "Scrolling"
+
+        ToggleRow {
+            label: "Smooth scrolling"
+            checked: Settings.smoothScrolling
+            onToggled: Settings.smoothScrolling = !Settings.smoothScrolling
+        }
+
+        SliderRow {
+            label: "Shell scroll speed"
+            value: Settings.settingsScrollSpeed
+            minimum: 0.4
+            maximum: 2.5
+            decimals: 1
+            suffix: "x"
+            onAdjusted: newValue => Settings.settingsScrollSpeed = Math.round(newValue * 10) / 10
         }
     }
 

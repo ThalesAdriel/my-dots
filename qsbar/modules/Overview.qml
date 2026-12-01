@@ -52,17 +52,23 @@ Scope {
         return grouped;
     }
 
+    // Pre-indexed map of monitorId -> monitor object, computed once per update instead of O(W*M).
+    readonly property var monitorsById: {
+        if (!UiState.overviewOpen)
+            return ({});
+        const map = {};
+        for (let i = 0; i < Hypr.monitors.length; i++)
+            map[Hypr.monitors[i].id] = Hypr.monitors[i];
+        return map;
+    }
+
     function entriesFor(workspaceId: int): var {
         const list = scope.toplevelsByWorkspace[workspaceId];
         return list !== undefined ? list : [];
     }
 
     function monitorById(id: int): var {
-        for (let i = 0; i < Hypr.monitors.length; i++) {
-            if (Hypr.monitors[i].id === id)
-                return Hypr.monitors[i];
-        }
-        return null;
+        return scope.monitorsById[id] || null;
     }
 
     function toggle(): void {
@@ -113,14 +119,14 @@ Scope {
             required property var modelData
 
             readonly property HyprlandMonitor hyprMonitor: Hyprland.monitorFor(root.modelData)
-            readonly property var monitorData: root.hyprMonitor ? Hypr.monitorFor(root.hyprMonitor.name) : null
+            readonly property var monitorData: UiState.overviewOpen && root.hyprMonitor ? Hypr.monitorFor(root.hyprMonitor.name) : null
 
             readonly property int activeWorkspace: root.hyprMonitor && root.hyprMonitor.activeWorkspace ? root.hyprMonitor.activeWorkspace.id : 1
 
             // The overview only takes the keyboard while it is up, and only on the output the pointer is on.
             readonly property bool focusedHere: Hyprland.focusedMonitor && root.hyprMonitor && Hyprland.focusedMonitor.id === root.hyprMonitor.id
 
-            WlrLayershell.namespace: "qsbar"
+            WlrLayershell.namespace: Theme.panelLayerNamespace
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: UiState.overviewOpen && root.focusedHere ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
@@ -159,7 +165,7 @@ Scope {
                 const kept = [];
                 for (let row = 0; row < scope.rows; row++) {
                     const ids = all.slice(row * scope.columns, (row + 1) * scope.columns);
-                    const worth = ids.some(id => id === root.activeWorkspace || Hypr.clientsOn(id).length > 0);
+                    const worth = ids.some(id => id === root.activeWorkspace || (scope.toplevelsByWorkspace[id] !== undefined && scope.toplevelsByWorkspace[id].length > 0) || Hypr.clientsOn(id).length > 0);
                     if (worth)
                         kept.push(...ids);
                 }
@@ -193,18 +199,11 @@ Scope {
                             forceActiveFocus();
                     }
 
+                    // Kept under Hyprland's ignore_alpha (0.1) so real background blur applies cleanly to the Overview cards without darkening the screen.
                     Rectangle {
                         anchors.fill: parent
                         color: "#000000"
-                        opacity: UiState.overviewOpen ? 0.62 : 0
-
-                        Behavior on opacity {
-                            NumberAnimation {
-                                duration: Theme.durationFast
-                                easing.type: Easing.Bezier
-                                easing.bezierCurve: Theme.easingCurve
-                            }
-                        }
+                        opacity: 0.08
                     }
 
                     // Anywhere that is not a tile closes it.
@@ -260,8 +259,13 @@ Scope {
                         rowSpacing: root.gap
                         columnSpacing: root.gap
 
-                        opacity: UiState.overviewOpen ? 1 : 0
-                        scale: UiState.overviewOpen ? 1 : 0.96
+                        opacity: 0
+                        scale: 0.96
+
+                        Component.onCompleted: {
+                            opacity = 1;
+                            scale = 1;
+                        }
 
                         Behavior on opacity {
                             NumberAnimation {
@@ -297,13 +301,13 @@ Scope {
 
                                 width: root.tileWidth
                                 height: root.tileHeight
-                                radius: Math.max(Theme.cardRadius, 6)
+                                radius: Theme.cardRadius
 
                                 // Only the tile currently being dragged FROM unclips and raises above every other tile.
                                 clip: !tile.dragSource
                                 z: tile.dragSource ? 20 : (tile.targeted ? 5 : 0)
 
-                                color: tile.targeted ? Qt.tint(Theme.solidCard, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)) : (tileMouse.containsMouse ? Qt.tint(Theme.solidCard, Qt.rgba(1, 1, 1, 0.04)) : Theme.solidCard)
+                                color: tile.targeted ? Qt.tint(Theme.popupBackground, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)) : (tileMouse.containsMouse ? Qt.tint(Theme.popupBackground, Qt.rgba(1, 1, 1, 0.05)) : Theme.popupBackground)
                                 border.width: tile.targeted || tile.active ? 2 : 1
                                 border.color: tile.targeted || tile.active ? Theme.accent : (tileMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Theme.cardBorder)
 
@@ -431,9 +435,13 @@ Scope {
                                             }
                                         }
 
-                                        readonly property var entry: preview.client ? DesktopEntries.heuristicLookup(preview.client["class"]) : null
+                                        // Only resolve desktop entry & icon texture when ScreencopyView has no content.
+                                        readonly property bool needsFallbackIcon: !capture.hasContent
+                                        readonly property var entry: preview.needsFallbackIcon && preview.client ? DesktopEntries.heuristicLookup(preview.client["class"]) : null
 
                                         readonly property string iconPath: {
+                                            if (!preview.needsFallbackIcon)
+                                                return "";
                                             const raw = preview.entry && preview.entry.icon ? String(preview.entry.icon).trim() : "";
                                             const name = raw.replace(/^image:\/\/icon\//, "").split("?")[0].trim();
                                             return Quickshell.iconPath(name !== "" ? name : "application-x-executable", true);
@@ -442,7 +450,7 @@ Scope {
                                         // Window card frame
                                         Rectangle {
                                             anchors.fill: parent
-                                            radius: Math.max(Theme.radius, 4)
+                                            radius: Theme.radius
                                             color: Theme.solidBackground
                                             border.width: preview.hovered || preview.dragActive ? 1.5 : 1
                                             border.color: preview.hovered || preview.dragActive ? Theme.accent : Theme.cardBorder
@@ -451,9 +459,9 @@ Scope {
                                             // Fallback app icon while ScreencopyView is capturing or disabled.
                                             Image {
                                                 anchors.centerIn: parent
-                                                visible: !capture.hasContent && preview.iconPath !== ""
+                                                visible: preview.needsFallbackIcon && preview.iconPath !== ""
 
-                                                source: preview.iconPath
+                                                source: preview.needsFallbackIcon ? preview.iconPath : ""
                                                 fillMode: Image.PreserveAspectFit
                                                 asynchronous: true
                                                 cache: false
@@ -489,6 +497,8 @@ Scope {
                                                     if (capture.captureSource)
                                                         Qt.callLater(capture.captureFrame);
                                                 }
+
+                                                Component.onDestruction: capture.captureSource = null
                                             }
 
                                             // Hover tint
@@ -669,11 +679,13 @@ Scope {
                         height: hoverLabel.implicitHeight + 14
                         radius: Theme.pill(height)
 
-                        color: Theme.solidCard
+                        color: Theme.popupBackground
                         border.width: 1
                         border.color: scope.hoveredClient ? Theme.accent : Theme.cardBorder
 
-                        opacity: UiState.overviewOpen ? 1 : 0
+                        opacity: 0
+
+                        Component.onCompleted: opacity = 1
 
                         Behavior on opacity {
                             NumberAnimation {

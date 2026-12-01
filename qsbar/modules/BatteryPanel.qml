@@ -16,7 +16,11 @@ Item {
     property string timeLabel: ""
     property bool low: false
     property bool charging: false
+    property bool saverMode: false
     property int health: 0
+    property bool limitSupported: false
+    property bool limitEnabled: false
+    property int limitPercent: 80
 
     readonly property int panelPadding: 16
     readonly property int panelWidth: 300
@@ -90,9 +94,13 @@ Item {
                     radius: parent.radius
                     width: parent.width * Math.min(Math.max(root.level, 0), 1)
                     color: {
+                        if (root.charging)
+                            return "#34c759";
                         if (root.low)
-                            return Theme.urgent;
-                        return root.charging ? Theme.accent : Theme.textPrimary;
+                            return "#ff3b30";
+                        if (root.saverMode)
+                            return "#f5c211";
+                        return Theme.textPrimary;
                     }
 
                     Behavior on width {
@@ -102,6 +110,25 @@ Item {
                             easing.bezierCurve: Theme.easingCurve
                         }
                     }
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: Theme.durationBase
+                            easing.type: Easing.Bezier
+                            easing.bezierCurve: Theme.easingCurve
+                        }
+                    }
+                }
+
+                // Subtle marker on the charge bar showing the active charge limit threshold.
+                Rectangle {
+                    visible: root.present && root.limitSupported && root.limitEnabled
+                    x: Math.round(parent.width * (Math.min(Math.max(root.limitPercent, 30), 80) / 100)) - 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 2
+                    height: 8
+                    radius: 1
+                    color: "#f5c211"
                 }
             }
 
@@ -113,6 +140,18 @@ Item {
                 visible: root.present && root.health > 0
                 text: "Health " + root.health + "%"
                 color: Theme.textMuted
+                font.family: Theme.sansFamily
+                font.pixelSize: Theme.fontSizeSmall
+            }
+
+            Text {
+                anchors.right: track.right
+                anchors.top: track.bottom
+                anchors.topMargin: 4
+
+                visible: root.present && root.limitSupported && root.limitEnabled
+                text: "Limit " + root.limitPercent + "%"
+                color: "#f5c211"
                 font.family: Theme.sansFamily
                 font.pixelSize: Theme.fontSizeSmall
             }

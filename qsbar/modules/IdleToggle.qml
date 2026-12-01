@@ -25,7 +25,7 @@ BarButton {
     Binding {
         target: inhibitorLoader.item
         property: "enabled"
-        value: root.inhibiting
+        value: root.inhibiting && root.QsWindow.window !== null
         when: inhibitorLoader.status === Loader.Ready
     }
 

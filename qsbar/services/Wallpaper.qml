@@ -21,6 +21,13 @@ Singleton {
     // Picture path to the name its thumbnail has or will have, and the names already on disk.
     property var thumbNames: ({})
     property var thumbsOnDisk: ({})
+    property var pendingThumbs: ({})
+    property var thumbQueue: []
+    property bool thumbGrabbing: false
+
+    // Cooldown state so opening multiple Settings pages doesn't re-run `find` + md5 repeatedly.
+    property double lastScanMs: 0
+    property string lastScannedFolder: ""
 
     // The listing of what is already in the cache, then the pictures with what their thumbnails are named after.
     readonly property string scanScript: `mkdir -p "$2" && find "$2" -maxdepth 1 -name "*.jpg" -printf "t %f\\n"
@@ -32,16 +39,54 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
     }
 
     // A tile hands over the picture it has just decoded, and what it drew is saved as the thumbnail.
+    // Serialized through a queue (1 GPU FBO readback at a time) to avoid VRAM/RAM spikes on uncached folders.
     function keep(path: string, item: Item): void {
         const name = root.thumbNames[path];
-        if (name === undefined)
+        if (name === undefined || root.thumbsOnDisk[name] || root.pendingThumbs[name])
             return;
 
-        item.grabToImage(result => {
-            // Recorded in place rather than reassigned.
-            if (result.saveToFile(root.thumbDir + "/" + name))
-                root.thumbsOnDisk[name] = true;
-        }, Qt.size(256, Math.round(256 * item.height / item.width)));
+        root.pendingThumbs[name] = true;
+        root.thumbQueue.push({
+            name: name,
+            item: item
+        });
+        root.pumpThumbQueue();
+    }
+
+    function pumpThumbQueue(): void {
+        if (root.thumbGrabbing)
+            return;
+
+        while (root.thumbQueue.length > 0) {
+            const entry = root.thumbQueue.shift();
+            if (!entry || root.thumbsOnDisk[entry.name]) {
+                if (entry)
+                    delete root.pendingThumbs[entry.name];
+                continue;
+            }
+
+            const target = entry.item;
+            if (!target || target.width <= 0 || target.height <= 0 || (target.Window && target.Window.window === null)) {
+                delete root.pendingThumbs[entry.name];
+                continue;
+            }
+
+            root.thumbGrabbing = true;
+            const ok = target.grabToImage(result => {
+                if (result && result.saveToFile(root.thumbDir + "/" + entry.name))
+                    root.thumbsOnDisk[entry.name] = true;
+                delete root.pendingThumbs[entry.name];
+                root.thumbGrabbing = false;
+                Qt.callLater(root.pumpThumbQueue);
+            }, Qt.size(256, Math.max(1, Math.round(256 * target.height / target.width))));
+
+            if (!ok) {
+                delete root.pendingThumbs[entry.name];
+                root.thumbGrabbing = false;
+                continue;
+            }
+            return;
+        }
     }
 
     // Output name to the image it is showing, as awww reports it.
@@ -101,6 +146,24 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
         if (scanProcess.running && scanProcess.folder === root.folder)
             return;
 
+        // Skip redundant scans within 30s for the same folder when we already have results.
+        if (root.images.length > 0 && root.lastScannedFolder === root.folder && (Date.now() - root.lastScanMs) < 30000)
+            return;
+
+        root.runScan();
+    }
+
+    // Explicit user-triggered rescan that bypasses the cooldown.
+    function rescan(): void {
+        if (!root.folder.startsWith("/")) {
+            scanProcess.running = false;
+            root.images = [];
+            return;
+        }
+        root.runScan();
+    }
+
+    function runScan(): void {
         scanProcess.running = false;
         scanProcess.folder = root.folder;
         scanProcess.command = ["sh", "-c", root.scanScript, "qsbar-wallpapers", root.folder, root.thumbDir];
@@ -173,9 +236,14 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
         applyProcess.running = true;
     }
 
-    onFolderChanged: root.scan()
+    onFolderChanged: {
+        root.thumbQueue = [];
+        root.pendingThumbs = ({});
+        root.lastScanMs = 0;
+        root.scan();
+    }
 
-    // ponytail: one level deep and every match drawn at once; a folder of thousands of images wants a GridView over this instead of a Repeater.
+    // One level deep; WallpaperGrid virtualizes the list with a GridView so large folders stay low-RAM.
     Process {
         id: scanProcess
 
@@ -186,10 +254,10 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
             onStreamFinished: {
                 const images = [];
                 const names = {};
-                const onDisk = {};
+                const rawOnDisk = {};
                 for (const line of this.text.split("\n")) {
                     if (line.startsWith("t ")) {
-                        onDisk[line.slice(2)] = true;
+                        rawOnDisk[line.slice(2)] = true;
                     } else if (line.startsWith("i ")) {
                         // "i <mtime> <size> <path>", and the path may have spaces of its own.
                         const path = line.split(" ").slice(3).join(" ");
@@ -198,8 +266,18 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
                     }
                 }
 
+                // Retain only thumbnail entries belonging to current images in memory.
+                const onDisk = {};
+                for (let i = 0; i < images.length; i++) {
+                    const thumb = names[images[i]];
+                    if (rawOnDisk[thumb])
+                        onDisk[thumb] = true;
+                }
+
                 root.thumbNames = names;
                 root.thumbsOnDisk = onDisk;
+                root.lastScanMs = Date.now();
+                root.lastScannedFolder = scanProcess.folder;
 
                 // Every page that shows a grid scans as it opens.
                 images.sort();

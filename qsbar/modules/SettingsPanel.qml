@@ -38,20 +38,42 @@ Item {
 
     function sourceFor(key: string): string {
         switch (key) {
-        case "wallpaper":
-            return "settings/WallpaperPage.qml";
+        case "wifi":
+            return "settings/WifiPage.qml";
+        case "bluetooth":
+            return "settings/BluetoothPage.qml";
+        case "network":
+            return "settings/NetworkPage.qml";
+        case "notifications":
+            return "settings/NotificationsPage.qml";
+        case "notificationCenter":
+            return "settings/NotificationCenterPage.qml";
+        case "appearance":
+            return "settings/AppearancePage.qml";
         case "bar":
             return "settings/BarPage.qml";
+        case "tray":
+            return "settings/TrayPage.qml";
+        case "shelf":
+            return "settings/ShelfPage.qml";
         case "displays":
             return "settings/DisplaysPage.qml";
-        case "connections":
-            return "settings/ConnectionsPage.qml";
-        case "locklogin":
-            return "settings/LockLoginPage.qml";
-        case "apps":
+        case "wallpaper":
+            return "settings/WallpaperPage.qml";
+        case "power":
+            return "settings/PowerPage.qml";
+        case "lock":
+            return "settings/LockPage.qml";
+        case "login":
+            return "settings/GreeterPage.qml";
+        case "keyboard":
+            return "settings/KeyboardPage.qml";
+        case "mouse":
+            return "settings/MousePage.qml";
+        case "startup":
             return "settings/AppsPage.qml";
-        case "input":
-            return "settings/InputShortcutsPage.qml";
+        case "advanced":
+            return "settings/AdvancedPage.qml";
         default:
             return "settings/AppearancePage.qml";
         }
