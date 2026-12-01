@@ -1,137 +1,211 @@
 import QtQuick
-import Quickshell.Services.UPower
 import "root:/config"
 import "root:/components"
 import "root:/services"
 
-// The one module that needs Quickshell.Services.UPower, reached through a Loader in the bar so a Quickshell built without it costs this module and nothing else.
+// Font Awesome 7 Free-matched geometric battery indicator backed by the Battery service.
 BarButton {
     id: root
 
-    readonly property var device: UPower.displayDevice
+    readonly property bool present: Battery.present
+    readonly property real level: Battery.level
+    readonly property int percent: Battery.percent
+    readonly property bool charging: Battery.charging
+    readonly property bool full: Battery.full
+    readonly property bool low: Battery.low
+    readonly property bool saverMode: root.present && !root.charging && (PowerProfiles.active === "power-saver" || Battery.chargeLimited)
+    readonly property bool showNumber: root.present && Settings.showBatteryPercent
 
-    // The percentage is the second half of the test rather than trusting the laptop flag alone.
-    readonly property bool present: !!root.device && root.device.ready === true && (root.device.isLaptopBattery === true || root.device.percentage > 0)
-    readonly property real level: root.present ? root.device.percentage : 0
-    readonly property int percent: Math.round(root.level * 100)
-    readonly property int state: root.present ? root.device.state : UPowerDeviceState.Unknown
-
-    readonly property bool charging: root.state === UPowerDeviceState.Charging || root.state === UPowerDeviceState.PendingCharge
-    readonly property bool full: root.state === UPowerDeviceState.FullyCharged
-    readonly property bool low: root.present && !root.charging && !root.full && root.level <= 0.15
-
-    // Five glyphs across the range, so each covers a quarter with the ends taking half a step.
-    readonly property string levelGlyph: Glyphs.batteryLevels[Math.min(Math.max(Math.round(root.level * 4), 0), 4)]
-
-    // The badge over the battery, the way the reference sheet draws them.
-    readonly property string badge: {
-        if (!root.present)
-            return Glyphs.xmark;
-        if (root.charging)
-            return Glyphs.bolt;
-        if (root.full)
-            return Glyphs.plug;
-        if (root.low)
-            return Glyphs.triangleExclamation;
-        return "";
+    // Match Font Awesome 7 Free Solid optical weight at Theme.iconSize.
+    readonly property int bodyHeight: Math.max(11, Math.min(Theme.iconSize + 1, Theme.barHeight - 7))
+    readonly property int bodyWidth: {
+        if (!root.showNumber)
+            return Math.round(root.bodyHeight * 1.6);
+        return root.percent >= 100 ? Math.round(root.bodyHeight * 2.18) : Math.round(root.bodyHeight * 1.92);
     }
+    readonly property real bodyRadius: Math.max(2.5, Math.min(3, root.bodyHeight * 0.22))
+    readonly property real outlineWidth: 1.4
+    readonly property int percentFontSize: Math.max(8, Math.round(root.bodyHeight * 0.68))
 
-    readonly property color badgeColor: {
+    readonly property color accentTone: {
         if (!root.present)
             return Theme.textMuted;
+        if (root.charging)
+            return "#2ec27e";
         if (root.low)
-            return Theme.urgent;
-        return Theme.accent;
+            return "#ff3b30";
+        if (root.saverMode)
+            return "#f5c211";
+        return Theme.textPrimary;
     }
 
-    readonly property string stateLabel: {
-        if (!root.present)
-            return "No battery";
-        if (root.charging)
-            return "Charging";
-        if (root.full)
-            return "Fully charged";
-        return "On battery";
-    }
-
-    function duration(seconds: int): string {
-        if (seconds <= 0)
-            return "";
-
-        const hours = Math.floor(seconds / 3600);
-        const minutes = Math.round((seconds % 3600) / 60);
-
-        if (hours > 0)
-            return hours + " h " + minutes + " min";
-        return minutes + " min";
-    }
-
-    readonly property string timeLabel: {
-        if (!root.present)
-            return "";
-        if (root.charging)
-            return root.duration(root.device.timeToFull);
-        if (root.full)
-            return "";
-        return root.duration(root.device.timeToEmpty);
-    }
+    readonly property color filledTextColor: root.low && !root.charging ? "#ffffff" : "#111111"
 
     highlighted: batteryPopup.shown
-    leftPadding: Settings.showBatteryPercent && root.present ? 6 : Theme.iconPadding
-    contentSpacing: 3
+    horizontalPadding: Theme.iconPadding
+    contentSpacing: 0
     onPrimaryClicked: batteryPopup.toggle()
 
-    BarText {
-        visible: Settings.showBatteryPercent && root.present
-        text: root.percent + "%"
-        font.family: Theme.monoFamily
-        font.pixelSize: Theme.fontSizeSmall
-        color: root.low ? Theme.urgent : Theme.textPrimary
+    Item {
+        id: batteryVisual
 
-        Behavior on color {
-            ColorAnimation {
-                duration: Theme.durationBase
-                easing.type: Easing.Bezier
-                easing.bezierCurve: Theme.easingCurve
-            }
-        }
-    }
+        implicitWidth: iconRow.implicitWidth
+        implicitHeight: Theme.barHeight
 
-    IconStack {
-        IconText {
+        Row {
+            id: iconRow
+
             anchors.centerIn: parent
-            text: root.levelGlyph
-            color: {
-                if (!root.present)
-                    return Theme.textMuted;
-                return root.low ? Theme.urgent : Theme.textPrimary;
-            }
+            spacing: root.charging || root.saverMode ? 2 : 1
 
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationBase
-                    easing.type: Easing.Bezier
-                    easing.bezierCurve: Theme.easingCurve
+            // Crisp Font Awesome-proportioned battery body with 1.5px outline and proportional fill.
+            Rectangle {
+                id: batteryBody
+
+                anchors.verticalCenter: parent.verticalCenter
+                width: root.bodyWidth
+                height: root.bodyHeight
+                radius: root.bodyRadius
+                color: Qt.rgba(1, 1, 1, 0.08)
+                border.width: root.outlineWidth
+                border.color: root.accentTone
+
+                Behavior on border.color {
+                    ColorAnimation {
+                        duration: Theme.durationBase
+                        easing.type: Easing.Bezier
+                        easing.bezierCurve: Theme.easingCurve
+                    }
+                }
+
+                // Unfilled-area percentage text (light on dark interior).
+                Text {
+                    anchors.fill: parent
+                    visible: root.showNumber
+                    text: String(root.percent)
+                    color: Theme.textPrimary
+                    font.family: Theme.sansFamily
+                    font.pixelSize: root.percentFontSize
+                    font.weight: Font.Bold
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    renderType: Text.NativeRendering
+                }
+
+                // Missing-battery mark.
+                IconText {
+                    anchors.centerIn: parent
+                    visible: !root.present
+                    fillBarHeight: false
+                    text: Glyphs.xmark
+                    color: Theme.textMuted
+                    font.pixelSize: Math.max(7, Math.round(root.bodyHeight * 0.6))
+                }
+
+                // Proportional inner fill clipped to level while keeping crisp rounded corners.
+                Item {
+                    id: fillArea
+
+                    visible: root.present
+                    anchors.fill: parent
+                    anchors.margins: root.outlineWidth
+
+                    Item {
+                        id: fillClip
+
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: fillArea.width * Math.min(Math.max(root.level, 0), 1)
+                        clip: true
+
+                        Behavior on width {
+                            NumberAnimation {
+                                duration: Theme.durationBase
+                                easing.type: Easing.Bezier
+                                easing.bezierCurve: Theme.easingCurve
+                            }
+                        }
+
+                        Rectangle {
+                            width: fillArea.width
+                            height: fillArea.height
+                            radius: Math.max(1, root.bodyRadius - root.outlineWidth)
+                            color: root.accentTone
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: Theme.durationBase
+                                    easing.type: Easing.Bezier
+                                    easing.bezierCurve: Theme.easingCurve
+                                }
+                            }
+                        }
+
+                        // Inverted high-contrast percentage text over the filled region.
+                        Text {
+                            x: -root.outlineWidth
+                            y: -root.outlineWidth
+                            width: batteryBody.width
+                            height: batteryBody.height
+                            visible: root.showNumber
+                            text: String(root.percent)
+                            color: root.filledTextColor
+                            font.family: Theme.sansFamily
+                            font.pixelSize: root.percentFontSize
+                            font.weight: Font.Bold
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            renderType: Text.NativeRendering
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: Theme.durationBase
+                                    easing.type: Easing.Bezier
+                                    easing.bezierCurve: Theme.easingCurve
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
 
-        // Sits inside the battery body rather than centred on the glyph.
-        IconText {
-            anchors.centerIn: parent
-            anchors.horizontalCenterOffset: -1
+            // Crisp Font Awesome-style terminal nub.
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !root.charging && !root.saverMode
+                width: 2
+                height: Math.max(4, Math.round(root.bodyHeight * 0.44))
+                radius: 1
+                color: root.accentTone
 
-            visible: root.badge !== ""
-            text: root.badge
-            color: root.badgeColor
-            font.pixelSize: Math.max(Math.round(Theme.iconSize * 0.55), 7)
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationBase
-                    easing.type: Easing.Bezier
-                    easing.bezierCurve: Theme.easingCurve
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Theme.durationBase
+                        easing.type: Easing.Bezier
+                        easing.bezierCurve: Theme.easingCurve
+                    }
                 }
+            }
+
+            // Font Awesome bolt when charging.
+            IconText {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.charging
+                fillBarHeight: false
+                text: Glyphs.bolt
+                color: "#2ec27e"
+                font.pixelSize: Math.max(9, Math.round(root.bodyHeight * 0.84))
+            }
+
+            // Font Awesome '+' when power saver or charge limit is active.
+            IconText {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.saverMode
+                fillBarHeight: false
+                text: Glyphs.plus
+                color: "#f5c211"
+                font.pixelSize: Math.max(8, Math.round(root.bodyHeight * 0.72))
             }
         }
     }
@@ -144,24 +218,31 @@ BarButton {
 
         warm: root.containsMouse
 
-        // The profile list is only re-read while the panel is up; nothing else in the shell shows it.
+        // Re-read power profiles and poll battery faster while the panel is up.
         readonly property bool wantsDetail: batteryPopup.prepared || batteryPopup.shown
 
-        onWantsDetailChanged: PowerProfiles.detailed = batteryPopup.wantsDetail
+        onWantsDetailChanged: {
+            PowerProfiles.detailed = batteryPopup.wantsDetail;
+            Battery.watching = batteryPopup.wantsDetail;
+        }
 
         Loader {
             asynchronous: true
             active: batteryPopup.live
 
             sourceComponent: BatteryPanel {
-                present: root.present
-                level: root.level
-                percent: root.percent
-                stateLabel: root.stateLabel
-                timeLabel: root.timeLabel
-                low: root.low
-                charging: root.charging
-                health: root.present ? Math.round(root.device.healthPercentage) : 0
+                present: Battery.present
+                level: Battery.level
+                percent: Battery.percent
+                stateLabel: Battery.stateLabel
+                timeLabel: Battery.timeLabel
+                low: Battery.low
+                charging: Battery.charging
+                saverMode: root.saverMode
+                health: Battery.health
+                limitSupported: Battery.limitSupported
+                limitEnabled: Battery.limitEnabled
+                limitPercent: Battery.limitPercent
             }
         }
     }
@@ -172,8 +253,11 @@ BarButton {
         text: {
             if (!root.present)
                 return "No battery";
-            const remaining = root.timeLabel !== "" ? ", " + root.timeLabel : "";
-            return root.percent + "%, " + root.stateLabel.toLowerCase() + remaining;
+            const remaining = Battery.timeLabel !== "" ? ", " + Battery.timeLabel : "";
+            const limitNote = Battery.limitSupported && Battery.limitEnabled && !Battery.chargeLimited
+                ? " (limit " + Battery.limitPercent + "%)"
+                : "";
+            return root.percent + "%, " + Battery.stateLabel.toLowerCase() + remaining + limitNote;
         }
     }
 }

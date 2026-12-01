@@ -16,8 +16,22 @@ Item {
     // What the grid is actually built from.
     property int settledOffset: 0
 
+    // Direction of the last month/year step (+1 forward, -1 backward) for fluid slide transitions.
+    property int stepDirection: 1
+    property bool suppressStepAnim: false
+    property real slideOffset: 0
+    property real stepOpacity: 1
+
     // start() rather than restart().
     onOffsetChanged: settleTimer.start()
+
+    onSettledOffsetChanged: {
+        if (root.suppressStepAnim) {
+            root.suppressStepAnim = false;
+            return;
+        }
+        stepAnim.restart();
+    }
 
     readonly property bool yearView: Settings.calendarYearView
 
@@ -66,18 +80,23 @@ Item {
     }
 
     function step(direction: int): void {
+        root.stepDirection = direction >= 0 ? 1 : -1;
         root.offset += direction;
     }
 
     // An offset counts months in month view and years in year view.
     function reset(): void {
         settleTimer.stop();
+        if (root.offset === 0 && root.settledOffset === 0)
+            return;
+        root.stepDirection = root.settledOffset > 0 ? -1 : 1;
         root.offset = 0;
         root.settledOffset = 0;
     }
 
     function toggleView(): void {
         settleTimer.stop();
+        root.suppressStepAnim = true;
         if (root.yearView) {
             const targetOffset = (root.anchorDate.getFullYear() - root.todayYear) * 12;
             root.offset = targetOffset;
@@ -92,6 +111,7 @@ Item {
 
     function openMonth(year: int, monthIndex: int): void {
         settleTimer.stop();
+        root.suppressStepAnim = true;
         const targetOffset = (year - root.todayYear) * 12 + (monthIndex - root.todayMonth);
         root.offset = targetOffset;
         root.settledOffset = targetOffset;
@@ -112,6 +132,30 @@ Item {
 
         interval: 16
         onTriggered: root.settledOffset = root.offset
+    }
+
+    // Fluid directional slide + fade when stepping months/years or jumping back to Today.
+    ParallelAnimation {
+        id: stepAnim
+
+        NumberAnimation {
+            target: root
+            property: "slideOffset"
+            from: root.stepDirection * 24
+            to: 0
+            duration: 220
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Theme.easingCurve
+        }
+
+        NumberAnimation {
+            target: root
+            property: "stepOpacity"
+            from: 0.15
+            to: 1
+            duration: 180
+            easing.type: Easing.OutCubic
+        }
     }
 
     component MonthBlock: Item {
@@ -313,8 +357,25 @@ Item {
             implicitHeight: 24
             leftPadding: 8
             rightPadding: 8
-            visible: root.offset !== 0
+            opacity: root.offset !== 0 ? 1 : 0
+            scale: root.offset !== 0 ? 1 : 0.88
+            visible: opacity > 0.01
+            enabled: root.offset !== 0
             onPrimaryClicked: root.reset()
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 160
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            Behavior on scale {
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             BarText {
                 text: "Today"
@@ -336,6 +397,10 @@ Item {
                 text: root.yearView ? String(root.anchorDate.getFullYear()) : Qt.formatDate(root.anchorDate, "MMMM yyyy")
                 font.family: root.yearView ? Theme.monoFamily : Theme.sansFamily
                 font.capitalization: Font.Capitalize
+                opacity: 0.35 + 0.65 * root.stepOpacity
+                transform: Translate {
+                    x: root.slideOffset * 0.25
+                }
             }
         }
 
@@ -364,7 +429,7 @@ Item {
         height: root.bodyHeight
         clip: true
 
-        // GPU layer caching only during the short crossfade keeps transitions fluid without holding extra textures when idle.
+        // GPU layer caching only during the short crossfade/slide keeps transitions fluid without holding extra textures when idle.
         Loader {
             id: monthLoader
 
@@ -372,24 +437,31 @@ Item {
 
             asynchronous: true
             active: root.active && (!root.yearView || monthLoader.opacity > 0.01)
-            opacity: root.yearView ? 0 : 1
-            scale: root.yearView ? 1.04 : 1
+            opacity: root.yearView ? 0 : root.stepOpacity
+            scale: root.yearView ? 1.05 : 1
             visible: opacity > 0.01
-            layer.enabled: monthOpacityAnim.running || monthScaleAnim.running
+            layer.enabled: monthOpacityAnim.running || monthScaleAnim.running || stepAnim.running
+
+            transform: Translate {
+                x: root.yearView ? 0 : root.slideOffset
+            }
 
             Behavior on opacity {
+                enabled: !stepAnim.running
                 NumberAnimation {
                     id: monthOpacityAnim
-                    duration: 180
-                    easing.type: Easing.OutCubic
+                    duration: 220
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.easingCurve
                 }
             }
 
             Behavior on scale {
                 NumberAnimation {
                     id: monthScaleAnim
-                    duration: 200
-                    easing.type: Easing.OutCubic
+                    duration: 260
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.easingCurve
                 }
             }
 
@@ -412,24 +484,31 @@ Item {
 
             asynchronous: true
             active: root.active && (root.yearView || yearLoader.opacity > 0.01)
-            opacity: root.yearView ? 1 : 0
-            scale: root.yearView ? 1 : 0.96
+            opacity: root.yearView ? root.stepOpacity : 0
+            scale: root.yearView ? 1 : 0.94
             visible: opacity > 0.01
-            layer.enabled: yearOpacityAnim.running || yearScaleAnim.running
+            layer.enabled: yearOpacityAnim.running || yearScaleAnim.running || stepAnim.running
+
+            transform: Translate {
+                x: root.yearView ? root.slideOffset : 0
+            }
 
             Behavior on opacity {
+                enabled: !stepAnim.running
                 NumberAnimation {
                     id: yearOpacityAnim
-                    duration: 180
-                    easing.type: Easing.OutCubic
+                    duration: 220
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.easingCurve
                 }
             }
 
             Behavior on scale {
                 NumberAnimation {
                     id: yearScaleAnim
-                    duration: 200
-                    easing.type: Easing.OutCubic
+                    duration: 260
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.easingCurve
                 }
             }
 

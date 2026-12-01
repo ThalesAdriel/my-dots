@@ -19,8 +19,11 @@ Singleton {
     readonly property int activeInterval: 2500
 
     // What the poll drops to once `gdbus monitor` is carrying the state changes.
+    readonly property int detailedWatchedInterval: 10000
     readonly property int watchedInterval: 60000
 
+    property bool binaryAvailable: true
+    property bool hasAdapter: true
     property bool available: true
     property bool powered: false
     property bool scanning: false
@@ -29,14 +32,17 @@ Singleton {
 
     // [{ address, name, paired, connected }].
     property var devices: []
+    property string lastDevicesKey: ""
 
     readonly property var connectedDevices: root.devices.filter(device => device.connected)
 
     readonly property bool anyConnected: root.connectedDevices.length > 0
 
     readonly property string summary: {
-        if (!root.available)
+        if (!root.binaryAvailable)
             return "bluetoothctl not found";
+        if (!root.hasAdapter)
+            return "No Bluetooth adapter";
         if (!root.powered)
             return "Bluetooth off";
         if (root.connectedDevices.length === 1)
@@ -150,12 +156,24 @@ Singleton {
     }
 
     // devices Paired and devices Connected arrived in bluez 5.65.
+    // Captures `bluetoothctl show` once and skips device queries when no adapter exists or (in brief mode) radio is off.
     readonly property string readScript: `command -v bluetoothctl >/dev/null 2>&1 || exit 127
 export LC_ALL=C
+adapter=$(timeout 5 bluetoothctl show 2>/dev/null)
 echo "#adapter"
-timeout 5 bluetoothctl show 2>/dev/null
-echo "#connected"
-timeout 5 bluetoothctl devices Connected 2>/dev/null | grep "^Device "
+printf '%s\\n' "$adapter"
+case "$adapter" in
+    *"Controller "*) ;;
+    *) exit 0 ;;
+esac
+powered=0
+case "$adapter" in
+    *"Powered: yes"*) powered=1 ;;
+esac
+if [ "$powered" = 1 ] || [ "$1" = full ]; then
+    echo "#connected"
+    timeout 5 bluetoothctl devices Connected 2>/dev/null | grep "^Device "
+fi
 # The paired list is the panel's, and the panel is the only thing that reads
 # the flag. A brief read is the bar indicator asking whether anything is
 # connected, and does not need two more bluetoothctl runs to answer that.
@@ -171,6 +189,7 @@ exit 0`
         const table = {};
         const order = [];
         let section = "";
+        let hasController = false;
         let powered = false;
 
         const entry = (address, label) => {
@@ -199,7 +218,9 @@ exit 0`
 
             if (section === "adapter") {
                 const trimmed = line.trim();
-                if (trimmed.startsWith("Powered:"))
+                if (trimmed.startsWith("Controller "))
+                    hasController = true;
+                else if (trimmed.startsWith("Powered:"))
                     powered = trimmed.slice(8).trim() === "yes";
                 continue;
             }
@@ -216,8 +237,16 @@ exit 0`
                 device.connected = true;
         }
 
-        root.powered = powered;
-        root.devices = order.map(address => table[address]);
+        root.hasAdapter = hasController;
+        root.available = root.binaryAvailable && hasController;
+        root.powered = hasController && powered;
+
+        const nextDevices = order.map(address => table[address]);
+        const nextKey = nextDevices.map(d => d.address + "|" + d.name + "|" + (d.paired ? 1 : 0) + "|" + (d.connected ? 1 : 0)).join("\n");
+        if (nextKey !== root.lastDevicesKey) {
+            root.lastDevicesKey = nextKey;
+            root.devices = nextDevices;
+        }
     }
 
     Process {
@@ -230,13 +259,17 @@ exit 0`
         }
 
         onExited: (exitCode, exitStatus) => {
-            root.available = exitCode !== 127;
-            if (!root.available) {
+            root.binaryAvailable = exitCode !== 127;
+            if (!root.binaryAvailable) {
+                root.available = false;
+                root.hasAdapter = false;
                 root.lastError = "bluetoothctl is not installed";
+                monitorProcess.running = false;
+                settleTimer.stop();
                 return;
             }
 
-            if (root.enabled && root.detailed && !readProcess.full)
+            if (root.enabled && root.available && root.detailed && !readProcess.full)
                 root.refresh();
         }
     }
@@ -296,10 +329,13 @@ exit 0`
         command: ["gdbus", "monitor", "--system", "--dest", "org.bluez"]
 
         stdout: SplitParser {
-            // A scan turns every advertisement into a PropertiesChanged.
-            onRead: {
-                if (!root.scanning)
-                    settleTimer.restart();
+            // A scan or nearby BLE beacons emit high-frequency RSSI/TxPower chatter that doesn't change connection state.
+            onRead: data => {
+                if (root.scanning)
+                    return;
+                if (data.indexOf("'RSSI'") !== -1 || data.indexOf("'TxPower'") !== -1 || data.indexOf("'ManufacturerData'") !== -1)
+                    return;
+                settleTimer.restart();
             }
         }
     }
@@ -308,14 +344,14 @@ exit 0`
     Timer {
         id: settleTimer
 
-        interval: 250
+        interval: 350
         onTriggered: root.refresh()
     }
 
     Timer {
         // Started from the tick rather than from a binding on `running`.
-        interval: root.detailed ? root.activeInterval : monitorProcess.running ? root.watchedInterval : root.idleInterval
-        running: root.enabled && root.available
+        interval: root.scanning ? root.activeInterval : (root.detailed ? (monitorProcess.running ? root.detailedWatchedInterval : root.activeInterval) : (monitorProcess.running ? root.watchedInterval : root.idleInterval))
+        running: root.enabled && root.binaryAvailable
         repeat: true
         triggeredOnStart: true
         onTriggered: {

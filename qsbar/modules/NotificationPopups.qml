@@ -80,21 +80,15 @@ PanelWindow {
         // Cut to its own height, as the window used to cut it.
         clip: true
 
-        Rectangle {
-            anchors.fill: parent
-            visible: root.integrated
-            color: Theme.barBackground
-            radius: Theme.cardRadius
-        }
-
-        // Covers the two top corners the radius above rounded off.
+        // Single background shifted up by cardRadius so its top corners are clipped square against the bar without double-blending translucent alpha.
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: parent.top
-            height: Theme.cardRadius
-            visible: root.integrated && Theme.cardRadius > 0
+            y: -Theme.cardRadius
+            height: parent.height + Theme.cardRadius
+            visible: root.integrated
             color: Theme.barBackground
+            radius: Theme.cardRadius
         }
 
         Column {

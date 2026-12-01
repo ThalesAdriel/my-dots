@@ -20,12 +20,12 @@ Column {
                 label: "Bar"
             },
             {
-                value: "clock",
-                label: "Clock"
+                value: "plank",
+                label: "Plank"
             },
             {
-                value: "notifications",
-                label: "Notifications"
+                value: "clock",
+                label: "Clock"
             }
         ]
         current: barPage.tab
@@ -146,7 +146,6 @@ Column {
             }
         }
 
-        // Everything here is off out of the box.
         Group {
             title: "Bar modules"
 
@@ -187,7 +186,6 @@ Column {
                 onToggled: Settings.showRecording = !Settings.showRecording
             }
 
-            // The cup in the bar: while it is on, hypridle's timeouts under Displays never run.
             ToggleRow {
                 label: "Keep awake"
                 checked: Settings.keepAwake
@@ -195,15 +193,121 @@ Column {
             }
 
             ToggleRow {
-                label: "Night light in Control Center"
-                checked: Settings.showNightLight
-                onToggled: Settings.showNightLight = !Settings.showNightLight
+                label: "Keyboard cleaning lock"
+                checked: Settings.showKeyboardLock
+                onToggled: Settings.showKeyboardLock = !Settings.showKeyboardLock
+            }
+        }
+    }
+
+    Column {
+        id: plankTab
+
+        readonly property string searchTitle: "Plank dock apps pinned autohide"
+        readonly property bool hit: SettingsContext.searching && SettingsContext.anyHit(plankTab.children)
+
+        width: parent.width
+        spacing: 18
+        visible: SettingsContext.searching ? plankTab.hit : barPage.tab === "plank"
+
+        Group {
+            title: "Plank / Dock"
+
+            ToggleRow {
+                label: "Enable Plank dock"
+                checked: Settings.plankEnabled
+                onToggled: Settings.plankEnabled = !Settings.plankEnabled
+            }
+
+            ChoiceRow {
+                label: "Dock position"
+                applies: Settings.plankEnabled
+                options: [
+                    { value: "bottom", label: "Bottom" },
+                    { value: "left", label: "Left" },
+                    { value: "right", label: "Right" }
+                ]
+                current: Settings.plankPosition
+                onPicked: value => Settings.plankPosition = String(value)
             }
 
             ToggleRow {
-                label: "Power plan in Control Center"
-                checked: Settings.showPowerProfiles
-                onToggled: Settings.showPowerProfiles = !Settings.showPowerProfiles
+                label: "Auto-hide dock"
+                applies: Settings.plankEnabled
+                checked: Settings.plankAutoHide
+                onToggled: Settings.plankAutoHide = !Settings.plankAutoHide
+            }
+
+            SliderRow {
+                label: "Dock icon size"
+                applies: Settings.plankEnabled
+                value: Settings.plankIconSize
+                minimum: 28
+                maximum: 72
+                suffix: "px"
+                onAdjusted: newValue => Settings.plankIconSize = Math.round(newValue)
+            }
+
+            SliderRow {
+                label: "Hover magnification"
+                applies: Settings.plankEnabled
+                value: Settings.plankMagnification
+                minimum: 1.0
+                maximum: 1.6
+                decimals: 2
+                suffix: "x"
+                onAdjusted: newValue => Settings.plankMagnification = Math.round(newValue * 20) / 20
+            }
+
+            SliderRow {
+                label: "Dock opacity"
+                applies: Settings.plankEnabled
+                value: Settings.plankOpacity
+                minimum: 0
+                maximum: 1
+                decimals: 2
+                onAdjusted: newValue => Settings.plankOpacity = newValue
+            }
+
+            SliderRow {
+                label: "Dock corner radius"
+                applies: Settings.plankEnabled
+                value: Settings.plankRadius
+                minimum: 0
+                maximum: 28
+                suffix: "px"
+                onAdjusted: newValue => Settings.plankRadius = Math.round(newValue)
+            }
+
+            SliderRow {
+                label: "Icon spacing"
+                applies: Settings.plankEnabled
+                value: Settings.plankSpacing
+                minimum: 2
+                maximum: 16
+                suffix: "px"
+                onAdjusted: newValue => Settings.plankSpacing = Math.round(newValue)
+            }
+
+            ToggleRow {
+                label: "Show app tooltips on hover"
+                applies: Settings.plankEnabled
+                checked: Settings.plankShowTooltips
+                onToggled: Settings.plankShowTooltips = !Settings.plankShowTooltips
+            }
+
+            ToggleRow {
+                label: "Show running indicator dots"
+                applies: Settings.plankEnabled
+                checked: Settings.plankShowRunningDots
+                onToggled: Settings.plankShowRunningDots = !Settings.plankShowRunningDots
+            }
+
+            ToggleRow {
+                label: "macOS border on Plank"
+                applies: Settings.plankEnabled
+                checked: Settings.macBorderDecoration
+                onToggled: Settings.macBorderDecoration = !Settings.macBorderDecoration
             }
         }
     }
@@ -211,7 +315,7 @@ Column {
     Column {
         id: clockTab
 
-        readonly property string searchTitle: "Clock calendar overview settings"
+        readonly property string searchTitle: "Clock calendar overview"
         readonly property bool hit: SettingsContext.searching && SettingsContext.anyHit(clockTab.children)
 
         width: parent.width
@@ -247,88 +351,12 @@ Column {
         }
 
         Group {
-            title: "Overview and settings"
+            title: "Overview"
 
             ToggleRow {
                 label: "Window previews in overview"
                 checked: Settings.overviewPreviews
                 onToggled: Settings.overviewPreviews = !Settings.overviewPreviews
-            }
-
-            SliderRow {
-                label: "Settings scroll speed"
-                value: Settings.settingsScrollSpeed
-                minimum: 0.4
-                maximum: 2.5
-                decimals: 1
-                suffix: "x"
-                onAdjusted: newValue => Settings.settingsScrollSpeed = Math.round(newValue * 10) / 10
-            }
-        }
-    }
-
-    Column {
-        id: notificationsTab
-
-        readonly property string searchTitle: "Notifications toast popups dnd"
-        readonly property bool hit: SettingsContext.searching && SettingsContext.anyHit(notificationsTab.children)
-
-        width: parent.width
-        spacing: 18
-        visible: SettingsContext.searching ? notificationsTab.hit : barPage.tab === "notifications"
-
-        Group {
-            title: "Notifications"
-
-            // A string rather than a bool in settings.
-            ChoiceRow {
-                label: "Toast style"
-                options: [
-                    {
-                        value: "integrated",
-                        label: "Attached"
-                    },
-                    {
-                        value: "floating",
-                        label: "Floating"
-                    }
-                ]
-                current: Settings.notificationStyle
-                onPicked: value => Settings.notificationStyle = value
-            }
-
-            SliderRow {
-                label: "Width"
-                value: Settings.notificationWidth
-                minimum: 280
-                maximum: 560
-                suffix: "px"
-                onAdjusted: newValue => Settings.notificationWidth = Math.round(newValue)
-            }
-
-            SliderRow {
-                label: "Minimum height"
-                value: Settings.notificationHeight
-                minimum: 44
-                maximum: 140
-                suffix: "px"
-                onAdjusted: newValue => Settings.notificationHeight = Math.round(newValue)
-            }
-
-            // What a notification that named no timeout of its own gets.
-            SliderRow {
-                label: "Time on screen"
-                value: Settings.notificationSeconds
-                minimum: 2
-                maximum: 30
-                suffix: "s"
-                onAdjusted: newValue => Settings.notificationSeconds = Math.round(newValue)
-            }
-
-            ToggleRow {
-                label: "Pause popups in fullscreen"
-                checked: Settings.dndOnFullscreen
-                onToggled: Settings.dndOnFullscreen = !Settings.dndOnFullscreen
             }
         }
     }

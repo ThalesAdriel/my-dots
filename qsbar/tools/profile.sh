@@ -5,19 +5,135 @@
 #   tools/profile.sh            20 s idle
 #   tools/profile.sh 30         30 s idle
 #   tools/profile.sh 20 --ui    also with the overview and the settings window open
+#   tools/profile.sh --static   run static QML RAM/perf audit (no live session needed)
 #
 # Runs on the host, inside the Hyprland session, with the bar already up. It
 # changes nothing; --ui opens and closes the overview and the settings window.
 
-SECS=${1:-20}
-UI=${2:-}
+STATIC_ONLY=0
+SECS=20
+UI=
+for arg in "$@"; do
+    case "$arg" in
+    --static) STATIC_ONLY=1 ;;
+    --ui) UI=--ui ;;
+    [0-9]*) SECS=$arg ;;
+    esac
+done
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+QSBAR_DIR=$(dirname -- "$SCRIPT_DIR")
 SHELL_QML=${QSBAR_SHELL:-$HOME/.config/qsbar/shell.qml}
 WALLPAPERS=${QSBAR_WALLPAPERS:-$HOME/Pictures/wallpapers}
 TICK=$(getconf CLK_TCK 2>/dev/null || echo 100)
+PAGESIZE_KB=$(($(getconf PAGESIZE 2>/dev/null || echo 4096) / 1024))
 LOG=$(mktemp)
 trap 'rm -f "$LOG"' EXIT
 
 now_ms() { echo $(($(date +%s%N) / 1000000)); }
+
+# Detailed RAM breakdown from /proc/$PID/smaps_rollup + /proc/$PID/status (in MB).
+read_mem() {
+    MEM_PSS="?" MEM_PRIV="?" MEM_ANON="?" MEM_FILE="?" MEM_SHMEM="?" MEM_HWM="?"
+    if [ -r "/proc/$PID/smaps_rollup" ]; then
+        eval "$(awk '
+            /^Pss:/           { printf "MEM_PSS=%d ", $2/1024 }
+            /^Private_Dirty:/ { printf "MEM_PRIV=%d ", $2/1024 }
+        ' "/proc/$PID/smaps_rollup" 2>/dev/null)"
+    fi
+    if [ -r "/proc/$PID/status" ]; then
+        eval "$(awk '
+            /^RssAnon:/  { printf "MEM_ANON=%d ", $2/1024 }
+            /^RssFile:/  { printf "MEM_FILE=%d ", $2/1024 }
+            /^RssShmem:/ { printf "MEM_SHMEM=%d ", $2/1024 }
+            /^VmHWM:/    { printf "MEM_HWM=%d ", $2/1024 }
+        ' "/proc/$PID/status" 2>/dev/null)"
+    fi
+}
+
+static_audit() {
+    echo
+    echo "== static QML RAM/perf audit ($QSBAR_DIR)"
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "  (python3 not found; skipping static audit)"
+        return
+    fi
+    python3 - "$QSBAR_DIR" <<'PYEOF'
+import glob, os, re, sys
+
+root = sys.argv[1]
+files = sorted(glob.glob(os.path.join(root, "**", "*.qml"), recursive=True))
+
+def find_blocks(text, type_name):
+    out = []
+    for m in re.finditer(r"(?<![A-Za-z0-9_])" + type_name + r"\s*\{", text):
+        start = m.start()
+        ln = text.count("\n", 0, start) + 1
+        depth = 0
+        i = m.end() - 1
+        while i < len(text):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    out.append((ln, text[start:i + 1]))
+                    break
+            i += 1
+    return out
+
+issues = []
+eager_heavy_windows = []
+lazy_windows = 0
+eager_windows = 0
+repeating_timers = 0
+image_count = 0
+
+for f in files:
+    rel = os.path.relpath(f, root)
+    txt = open(f, encoding="utf-8").read()
+    for kind in ("PanelWindow", "PopupWindow"):
+        for ln, blk in find_blocks(txt, kind):
+            has_loader = bool(re.search(r"\bLoader\s*\{", blk))
+            lines = blk.count("\n") + 1
+            if has_loader:
+                lazy_windows += 1
+            else:
+                eager_windows += 1
+                # Flag large (>80-line) non-bar PanelWindows that lack a lazy Loader.
+                if lines > 80 and rel not in ("components/BarPopup.qml", "modules/Plank.qml"):
+                    eager_heavy_windows.append(f"  [Window] {rel}:{ln} eager {kind} ({lines} lines) without Loader")
+                elif lines > 80 and rel == "modules/Plank.qml" and "id: pinPicker" in blk:
+                    eager_heavy_windows.append(f"  [Window] {rel}:{ln} eager pinPicker {kind} ({lines} lines) without Loader")
+    for ln, blk in find_blocks(txt, "Timer"):
+        if re.search(r"\brepeat\s*:\s*true\b", blk):
+            repeating_timers += 1
+    for ln, blk in find_blocks(txt, "Image"):
+        image_count += 1
+        miss = []
+        if "sourceSize" not in blk:
+            miss.append("sourceSize")
+        if "asynchronous" not in blk:
+            miss.append("asynchronous")
+        if not re.search(r"\bcache\s*:", blk):
+            miss.append("cache")
+        if miss:
+            issues.append(f"  [Image] {rel}:{ln} missing {', '.join(miss)}")
+    for ln, blk in find_blocks(txt, "ScreencopyView"):
+        if re.search(r"\blive\s*:\s*true\b", blk):
+            issues.append(f"  [ScreencopyView] {rel}:{ln} live: true (continuous GPU capture)")
+    for i, line in enumerate(txt.splitlines(), 1):
+        if re.search(r"\blayer\.enabled\s*:\s*true\b", line):
+            issues.append(f"  [Layer] {rel}:{i} permanent layer.enabled: true (GPU FBO texture)")
+
+all_issues = issues + eager_heavy_windows
+print(f"  scanned {len(files)} QML files, {len(all_issues)} issue(s) found")
+print(f"  windows: {lazy_windows} lazy (Loader-backed), {eager_windows} eager ({len(eager_heavy_windows)} heavy un-lazied)")
+print(f"  images: {image_count} checked (sourceSize + async + cache: false), repeating timers: {repeating_timers}")
+for item in all_issues:
+    print(item)
+PYEOF
+}
 
 # utime stime cutime cstime threads rss_pages, without a fork: the name in
 # parentheses may have spaces, so everything up to the last ")" is cut off.
@@ -46,7 +162,7 @@ phase() {
     : >"$LOG"
     seen=" "
     read_stat || { echo "qsbar exited during the measurement"; exit 1; }
-    ut0=$UT st0=$ST cut0=$CUT cst0=$CST
+    ut0=$UT st0=$ST cut0=$CUT cst0=$CST rss0=$RSS
     read -r _ forks0 <<EOF
 $(grep '^processes' /proc/stat)
 EOF
@@ -68,18 +184,22 @@ EOF
     done
     t1=$(now_ms)
     read_stat || { echo "qsbar exited during the measurement"; exit 1; }
+    read_mem
     read -r _ forks1 <<EOF
 $(grep '^processes' /proc/stat)
 EOF
     elapsed=$((t1 - t0))
     own=$(((UT + ST - ut0 - st0) * 1000 / TICK))
     kids=$(((CUT + CST - cut0 - cst0) * 1000 / TICK))
+    rss_mb=$((RSS * PAGESIZE_KB / 1024))
+    rss_delta_kb=$(((RSS - rss0) * PAGESIZE_KB))
 
     echo
     echo "== $label ($((elapsed / 1000)) s)"
     echo "  qsbar CPU:           $own ms  ($(awk "BEGIN{printf \"%.2f\", $own*100/$elapsed}")% of one core)"
     echo "  children CPU:        $kids ms  ($(awk "BEGIN{printf \"%.2f\", $kids*100/$elapsed}")% of one core)"
-    echo "  memory (RSS):        $((RSS * 4 / 1024)) MB, $THREADS threads"
+    echo "  memory (RSS):        ${rss_mb} MB (delta ${rss_delta_kb} KB, peak ${MEM_HWM} MB), $THREADS threads"
+    echo "  memory breakdown:    PSS ${MEM_PSS} MB | private ${MEM_PRIV} MB | anon ${MEM_ANON} MB | file ${MEM_FILE} MB | shmem ${MEM_SHMEM} MB"
     echo "  forks system-wide:   $((forks1 - forks0)) (includes this script's ~$((secs * 20)) sleeps)"
     echo "  children seen (sampled every 50 ms, very short ones can slip through):"
     tr '\0' ' ' <"$LOG" | awk '
@@ -114,6 +234,11 @@ ipc() { qs ipc -p "$SHELL_QML" call "$@" >/dev/null 2>&1; }
 
 echo "qsbar profile, $(date '+%Y-%m-%d %H:%M'), $(uname -r)"
 
+if [ "$STATIC_ONLY" = 1 ]; then
+    static_audit
+    exit 0
+fi
+
 # The Quickshell process itself, not an sh or a "qs ipc" with the same path on its command line.
 PID=${QSBAR_PID:-}
 for candidate in $(pgrep -f -- "-p $SHELL_QML" 2>/dev/null); do
@@ -133,10 +258,13 @@ if [ -n "$PID" ] && [ -r "/proc/$PID/stat" ]; then
         ipc settings open
         phase "settings open" $((SECS / 2))
         ipc settings close
+        sleep 1
+        phase "post-UI idle" 5
     fi
 else
     echo "qsbar not found running with -p $SHELL_QML (set QSBAR_SHELL); skipping the phases."
 fi
+static_audit
 
 echo
 echo "== cost of each external command (median of 5)"

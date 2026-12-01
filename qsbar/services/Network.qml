@@ -22,6 +22,7 @@ Singleton {
     readonly property int activeInterval: 2500
 
     // What the poll drops to once `nmcli monitor` is carrying the state changes.
+    readonly property int detailedWatchedInterval: 10000
     readonly property int watchedInterval: 60000
 
     property bool available: true
@@ -593,31 +594,44 @@ exit 0`
 
     readonly property string readScript: `command -v nmcli >/dev/null 2>&1 || exit 127
 export LC_ALL=C
+radio=$(nmcli -t radio wifi 2>/dev/null)
+devs=$(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>/dev/null)
 echo "#radio"
-nmcli -t radio wifi 2>/dev/null
+printf '%s\\n' "$radio"
 echo "#devices"
-nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>/dev/null
+printf '%s\\n' "$devs"
 echo "#aps"
-if [ "$2" = rescan ]; then
-    nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan yes 2>/dev/null
-elif [ "$1" = full ]; then
-    nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null
-else
-    nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null | grep "^\\*"
+has_wifi=0
+wifi_conn=0
+case "$devs" in
+    *:wifi:*) has_wifi=1 ;;
+esac
+case "$devs" in
+    *:wifi:connected:*) wifi_conn=1 ;;
+esac
+if [ "$has_wifi" = 1 ] && [ "$radio" = "enabled" ]; then
+    if [ "$2" = rescan ]; then
+        nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan yes 2>/dev/null
+    elif [ "$1" = full ]; then
+        nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null
+    elif [ "$wifi_conn" = 1 ]; then
+        nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null | grep "^\\*"
+    fi
 fi
 echo "#saved"
 if [ "$1" = full ]; then
     nmcli -t -f NAME,TYPE,ACTIVE,AUTOCONNECT,DEVICE connection show 2>/dev/null
     echo "#ip"
-    dev=$(nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null | awk -F: '$3 == "connected" && ($2 == "ethernet" || $2 == "bridge") { print $1; found=1; exit } END { if (!found) { } }')
-    if [ -z "$dev" ]; then
-        dev=$(nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null | awk -F: '$3 == "connected" && $2 == "wifi" { print $1; exit }')
-    fi
+    dev=$(printf '%s\\n' "$devs" | awk -F: '
+        $3 == "connected" && ($2 == "ethernet" || $2 == "bridge") && eth == "" { eth = $1 }
+        $3 == "connected" && $2 == "wifi" && wifi == "" { wifi = $1 }
+        END { if (eth != "") print eth; else if (wifi != "") print wifi }
+    ')
     if [ -n "$dev" ]; then
         nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.GATEWAY,IP6.DNS device show "$dev" 2>/dev/null
-        con=$(nmcli -t -f DEVICE,CONNECTION device status 2>/dev/null | awk -F: -v d="$dev" '$1 == d { print $2; exit }')
+        con=$(printf '%s\\n' "$devs" | awk -F: -v d="$dev" '$1 == d { print $4; exit }')
         if [ -n "$con" ]; then
-            printf 'CONN_NAME:%s\n' "$con"
+            printf 'CONN_NAME:%s\\n' "$con"
             nmcli -t -f ipv4.method,ipv4.ignore-auto-dns,ipv4.dns,ipv6.method,connection.autoconnect,802-11-wireless.cloned-mac-address,802-11-wireless.mode connection show id "$con" 2>/dev/null
         fi
     fi
@@ -807,19 +821,34 @@ exit 0`
     }
 
     function mergeActive(points: var): var {
-        if (points.length === 0)
+        if (points.length === 0) {
+            if (root.accessPoints.length === 0)
+                return root.accessPoints;
+            let anyActive = false;
+            for (let i = 0; i < root.accessPoints.length; i++) {
+                if (root.accessPoints[i].active) {
+                    anyActive = true;
+                    break;
+                }
+            }
+            if (!anyActive)
+                return root.accessPoints;
             return root.accessPoints.map(point => Object.assign({}, point, {
                 active: false
             }));
+        }
 
         const active = points[0];
+        if (root.accessPoints.length === 1 && root.accessPoints[0].ssid === active.ssid && root.accessPoints[0].signal === active.signal && root.accessPoints[0].active === active.active)
+            return root.accessPoints;
+
         let matched = false;
 
         const merged = root.accessPoints.map(point => {
             if (point.ssid !== active.ssid)
-                return Object.assign({}, point, {
+                return point.active ? Object.assign({}, point, {
                     active: false
-                });
+                }) : point;
             matched = true;
             return active;
         });
@@ -874,6 +903,8 @@ exit 0`
             if (!root.available) {
                 root.lastError = "nmcli is not installed";
                 root.scanning = false;
+                monitorProcess.running = false;
+                settleTimer.stop();
                 return;
             }
 
@@ -953,7 +984,7 @@ exit 0`
 
     Timer {
         // Started from the tick rather than from a binding on `running`.
-        interval: root.detailed ? root.activeInterval : monitorProcess.running ? root.watchedInterval : root.idleInterval
+        interval: root.detailed ? (monitorProcess.running ? root.detailedWatchedInterval : root.activeInterval) : (monitorProcess.running ? root.watchedInterval : root.idleInterval)
         running: root.enabled && root.available
         repeat: true
         triggeredOnStart: true

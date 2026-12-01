@@ -40,18 +40,8 @@ local function power(action)
 	return script("power.sh", action)
 end
 
-local function shot(mode, extra)
-	return run(
-		"mkdir -p "
-			.. shots
-			.. " && hyprshot -m "
-			.. mode
-			.. " --freeze --filename "
-			.. stamp
-			.. " --output-folder "
-			.. shots
-			.. (extra or "")
-	)
+local function shot(mode)
+	return script("screenshot.sh", mode)
 end
 
 local function zoom(step)
@@ -71,16 +61,16 @@ hl.bind(super("O"), script("launch_first_available.sh", notes))
 hl.bind(super("M"), menu("fuzzel-sysmenu.sh"))
 
 hl.bind(super("V"), launcher("cliphist list | fuzzel --dmenu | cliphist decode | wl-copy"))
-hl.bind(super("PERIOD"), menu("fuzzel-emoji.sh"))
+hl.bind(super("PERIOD"), run(qsbar .. " emoji toggle"))
 hl.bind(super("A"), menu("audio_output_switch.sh"))
 hl.bind(super("SHIFT + A"), run("hyprpicker --autocopy"))
 hl.bind(super("TAB"), run(qsbar .. " overview toggle"))
 hl.bind(super("I"), run(qsbar .. " settings toggle"))
 
 hl.bind(super("SHIFT + S"), shot("region"))
-hl.bind(super("SHIFT + E"), shot("region", " -- " .. script_path("screenshot_edit.sh")))
+hl.bind(super("SHIFT + E"), shot("region-edit"))
 hl.bind("Print", shot("output"), locked)
-hl.bind("CTRL + Print", run("mkdir -p " .. shots .. " && grim " .. shots .. "/Screenshot_" .. stamp), locked)
+hl.bind("CTRL + Print", shot("all"), locked)
 
 hl.bind("XF86MonBrightnessUp", script("brightness.sh", "--inc"), locked_repeat)
 hl.bind("XF86MonBrightnessDown", script("brightness.sh", "--dec"), locked_repeat)

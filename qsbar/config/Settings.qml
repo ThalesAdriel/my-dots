@@ -37,6 +37,7 @@ Singleton {
     property alias showBattery: adapter.showBattery
     property alias showBatteryPercent: adapter.showBatteryPercent
     property alias showRecording: adapter.showRecording
+    property alias showKeyboardLock: adapter.showKeyboardLock
     property alias showNightLight: adapter.showNightLight
     property alias showPowerProfiles: adapter.showPowerProfiles
     property alias nightLightEnabled: adapter.nightLightEnabled
@@ -47,8 +48,6 @@ Singleton {
 
     // Where the brightness slider was left on a machine with no backlight to read back from.
     property alias gammaBrightness: adapter.gammaBrightness
-
-    // Night light (hyprsunset colour temperature) and floating volume/brightness OSD.
 
     // Where a toast is drawn: "integrated" hangs it off the bar, "floating" is the detached card.
     property alias notificationStyle: adapter.notificationStyle
@@ -61,10 +60,51 @@ Singleton {
     property alias notificationSeconds: adapter.notificationSeconds
     property alias dndOnFullscreen: adapter.dndOnFullscreen
 
+    // Copy sound effects.
+    property alias copySoundEnabled: adapter.copySoundEnabled
+    property alias copySoundVolume: adapter.copySoundVolume
+    property alias copySoundPreset: adapter.copySoundPreset
+    property alias copySoundCustomPath: adapter.copySoundCustomPath
+    property alias copySoundVaryPitch: adapter.copySoundVaryPitch
+
+    // Screenshot feedback style ("thumbnail" or "notification"), shutter sound, and duration.
+    property alias screenshotStyle: adapter.screenshotStyle
+    property alias screenshotSound: adapter.screenshotSound
+    property alias screenshotThumbnailSeconds: adapter.screenshotThumbnailSeconds
+
+    // macOS-style subtle translucent border decoration on bar/popups/dock/settings.
+    property alias macBorderDecoration: adapter.macBorderDecoration
+
+    // Show hidden hardware pages (Wi-Fi / Bluetooth) even when hardware is not detected.
+    property alias showAllHardwarePages: adapter.showAllHardwarePages
+
+    // Plank / Dock settings.
+    property alias plankEnabled: adapter.plankEnabled
+    property alias plankAutoHide: adapter.plankAutoHide
+    property alias plankIconSize: adapter.plankIconSize
+    property alias plankPosition: adapter.plankPosition
+    property alias plankMagnification: adapter.plankMagnification
+    property alias plankOpacity: adapter.plankOpacity
+    property alias plankRadius: adapter.plankRadius
+    property alias plankSpacing: adapter.plankSpacing
+    property alias plankShowTooltips: adapter.plankShowTooltips
+    property alias plankShowRunningDots: adapter.plankShowRunningDots
+    property alias plankPinnedApps: adapter.plankPinnedApps
+
+    // Floating Shelf & Keyboard Cleaning Lock.
+    property alias shelfEnabled: adapter.shelfEnabled
+    property alias shelfPosition: adapter.shelfPosition
+    property alias shelfAutoOpenOnDrag: adapter.shelfAutoOpenOnDrag
+    property alias shelfAutoHideAfterDrop: adapter.shelfAutoHideAfterDrop
+    property alias shelfWidth: adapter.shelfWidth
+    property alias shelfMaxItems: adapter.shelfMaxItems
+    property alias keylockDuration: adapter.keylockDuration
+
     // Saved custom appearance presets.
     property alias appearancePresets: adapter.appearancePresets
 
-    // Scroll speed multiplier for the settings window.
+    // Scroll smoothing and scroll speed multiplier for the settings window.
+    property alias smoothScrolling: adapter.smoothScrolling
     property alias settingsScrollSpeed: adapter.settingsScrollSpeed
 
     // Real surface captures in the overview.
@@ -133,6 +173,7 @@ Singleton {
         adapter.showBattery = false;
         adapter.showBatteryPercent = false;
         adapter.showRecording = false;
+        adapter.showKeyboardLock = false;
         adapter.showNightLight = true;
         adapter.showPowerProfiles = true;
         adapter.nightLightEnabled = false;
@@ -142,7 +183,36 @@ Singleton {
         adapter.notificationHeight = 64;
         adapter.notificationSeconds = 10;
         adapter.dndOnFullscreen = false;
+        adapter.copySoundEnabled = false;
+        adapter.copySoundVolume = 0.45;
+        adapter.copySoundPreset = "pencil";
+        adapter.copySoundCustomPath = "";
+        adapter.copySoundVaryPitch = false;
+        adapter.screenshotStyle = "thumbnail";
+        adapter.screenshotSound = true;
+        adapter.screenshotThumbnailSeconds = 5;
+        adapter.macBorderDecoration = true;
+        adapter.showAllHardwarePages = false;
+        adapter.plankEnabled = true;
+        adapter.plankAutoHide = false;
+        adapter.plankIconSize = 44;
+        adapter.plankPosition = "bottom";
+        adapter.plankMagnification = 1.25;
+        adapter.plankOpacity = 0.72;
+        adapter.plankRadius = 18;
+        adapter.plankSpacing = 8;
+        adapter.plankShowTooltips = true;
+        adapter.plankShowRunningDots = true;
+        adapter.plankPinnedApps = ["firefox", "kitty", "nautilus"];
+        adapter.shelfEnabled = true;
+        adapter.shelfPosition = "right";
+        adapter.shelfAutoOpenOnDrag = true;
+        adapter.shelfAutoHideAfterDrop = false;
+        adapter.shelfWidth = 280;
+        adapter.shelfMaxItems = 12;
+        adapter.keylockDuration = 60;
         adapter.appearancePresets = [];
+        adapter.smoothScrolling = true;
         adapter.settingsScrollSpeed = 2.3;
         adapter.overviewPreviews = true;
         adapter.wallpaperTransition = "fade";
@@ -205,6 +275,7 @@ Singleton {
             property bool showBattery: false
             property bool showBatteryPercent: false
             property bool showRecording: false
+            property bool showKeyboardLock: false
             property bool showNightLight: true
             property bool showPowerProfiles: true
             property bool nightLightEnabled: false
@@ -220,7 +291,39 @@ Singleton {
             property int notificationSeconds: 10
             property bool dndOnFullscreen: false
 
+            property bool copySoundEnabled: false
+            property real copySoundVolume: 0.45
+            property string copySoundPreset: "pencil"
+            property string copySoundCustomPath: ""
+            property bool copySoundVaryPitch: false
+            property string screenshotStyle: "thumbnail"
+            property bool screenshotSound: true
+            property int screenshotThumbnailSeconds: 5
+            property bool macBorderDecoration: true
+            property bool showAllHardwarePages: false
+
+            property bool plankEnabled: true
+            property bool plankAutoHide: false
+            property int plankIconSize: 44
+            property string plankPosition: "bottom"
+            property real plankMagnification: 1.25
+            property real plankOpacity: 0.72
+            property int plankRadius: 18
+            property int plankSpacing: 8
+            property bool plankShowTooltips: true
+            property bool plankShowRunningDots: true
+            property var plankPinnedApps: ["firefox", "kitty", "nautilus"]
+
+            property bool shelfEnabled: true
+            property string shelfPosition: "right"
+            property bool shelfAutoOpenOnDrag: true
+            property bool shelfAutoHideAfterDrop: false
+            property int shelfWidth: 280
+            property int shelfMaxItems: 12
+            property int keylockDuration: 60
+
             property var appearancePresets: []
+            property bool smoothScrolling: true
             property real settingsScrollSpeed: 2.3
 
             property bool overviewPreviews: true
@@ -242,6 +345,18 @@ Singleton {
             property bool clockShowProgress: false
             property bool calendarYearView: true
         }
+    }
+
+    function saveNow(): void {
+        if (!root.loaded)
+            return;
+        writeTimer.stop();
+        fileView.writeAdapter();
+    }
+
+    onPlankPinnedAppsChanged: {
+        if (root.loaded)
+            Qt.callLater(root.saveNow);
     }
 
     Timer {
