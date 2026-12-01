@@ -945,9 +945,21 @@ Scope {
                                         return;
 
                                     if (event.button === Qt.LeftButton) {
+                                        dockDelegate.isDraggingThis = false;
+                                        dockDelegate.dragOffset = 0;
+                                        dockWindow.draggingPinIndex = -1;
+                                        dockWindow.dragTargetPinIndex = -1;
+                                        dockWindow.draggingUnpinned = false;
+                                        dockWindow.dragInsertPinSlot = -1;
                                         clickBounceAnim.restart();
                                         PlankService.activateItem(itemData);
                                     } else if (event.button === Qt.MiddleButton) {
+                                        dockDelegate.isDraggingThis = false;
+                                        dockDelegate.dragOffset = 0;
+                                        dockWindow.draggingPinIndex = -1;
+                                        dockWindow.dragTargetPinIndex = -1;
+                                        dockWindow.draggingUnpinned = false;
+                                        dockWindow.dragInsertPinSlot = -1;
                                         clickBounceAnim.restart();
                                         PlankService.launchItem(itemData);
                                     } else if (event.button === Qt.RightButton) {

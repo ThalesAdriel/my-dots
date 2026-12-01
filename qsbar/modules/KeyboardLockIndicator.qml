@@ -1,32 +1,15 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import "root:/config"
 import "root:/components"
 import "root:/services"
 
-// Bar button to toggle Keyboard Cleaning Lock directly from the top bar.
+// Bar button to toggle Keyboard Cleaning Lock directly in-process via KeyboardLockService.
 BarButton {
     id: root
 
-    property bool locked: false
-
-    readonly property int configuredDuration: Settings.keylockDuration !== undefined ? Settings.keylockDuration : 60
-
-    function refreshStatus(): void {
-        if (!statusProcess.running)
-            statusProcess.running = true;
-    }
-
-    function startLock(seconds: int): void {
-        Quickshell.execDetached(["qs", "ipc", "-p", Quickshell.shellPath("shell.qml"), "call", "keylock", "start", String(seconds)]);
-        syncTimer.restart();
-    }
-
-    function stopLock(): void {
-        Quickshell.execDetached(["qs", "ipc", "-p", Quickshell.shellPath("shell.qml"), "call", "keylock", "stop"]);
-        syncTimer.restart();
-    }
+    readonly property bool locked: KeyboardLockService.locked
+    readonly property int configuredDuration: KeyboardLockService.defaultDuration
 
     function openContextMenu(): void {
         const win = root.QsWindow.window;
@@ -45,11 +28,7 @@ BarButton {
         contextMenu.openAt(targetScreen, pos.x, Theme.barHeight + 6, items);
     }
 
-    onPrimaryClicked: {
-        Quickshell.execDetached(["qs", "ipc", "-p", Quickshell.shellPath("shell.qml"), "call", "keylock", "toggle"]);
-        syncTimer.restart();
-    }
-
+    onPrimaryClicked: KeyboardLockService.toggle()
     onSecondaryClicked: root.openContextMenu()
 
     ContextMenu {
@@ -59,47 +38,19 @@ BarButton {
             if (!item || !item.action)
                 return;
             if (item.action === "lock-0")
-                root.startLock(0);
+                KeyboardLockService.start(0);
             else if (item.action === "lock-30")
-                root.startLock(30);
+                KeyboardLockService.start(30);
             else if (item.action === "lock-60")
-                root.startLock(60);
+                KeyboardLockService.start(60);
             else if (item.action === "lock-120")
-                root.startLock(120);
+                KeyboardLockService.start(120);
             else if (item.action === "lock-300")
-                root.startLock(300);
+                KeyboardLockService.start(300);
             else if (item.action === "unlock")
-                root.stopLock();
+                KeyboardLockService.stop();
             else if (item.action === "hide")
                 Settings.showKeyboardLock = false;
-        }
-    }
-
-    Connections {
-        target: UiState
-
-        function onKeyboardCaptureChanged(): void {
-            syncTimer.restart();
-        }
-    }
-
-    Timer {
-        id: syncTimer
-
-        interval: 80
-        onTriggered: root.refreshStatus()
-    }
-
-    Process {
-        id: statusProcess
-
-        command: ["qs", "ipc", "-p", Quickshell.shellPath("shell.qml"), "call", "keylock", "status"]
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const out = (this.text || "").trim();
-                root.locked = out.startsWith("locked");
-            }
         }
     }
 
@@ -116,7 +67,7 @@ BarButton {
         shown: root.containsMouse && !contextMenu.shown
         text: {
             if (root.locked)
-                return "Keyboard locked — click to unlock";
+                return "Keyboard locked (" + KeyboardLockService.formattedRemaining + ") — click to unlock";
             const d = root.configuredDuration;
             return d <= 0 ? "Keyboard cleaning lock (Infinite)" : ("Keyboard cleaning lock (" + d + "s)");
         }

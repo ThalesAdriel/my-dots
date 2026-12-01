@@ -25,6 +25,8 @@ Singleton {
     readonly property bool showTooltips: Settings.plankShowTooltips !== undefined ? Boolean(Settings.plankShowTooltips) : true
     readonly property bool showRunningDots: Settings.plankShowRunningDots !== undefined ? Boolean(Settings.plankShowRunningDots) : true
     readonly property bool macBorder: Settings.macBorderDecoration !== undefined ? Boolean(Settings.macBorderDecoration) : true
+    readonly property bool keepMouse: Settings.plankKeepMouse !== undefined ? Boolean(Settings.plankKeepMouse) : false
+    readonly property bool openNewWorkspace: Settings.plankOpenNewWorkspace !== undefined ? Boolean(Settings.plankOpenNewWorkspace) : false
 
     property var defaultPinnedApps: ["firefox", "kitty", "nautilus"]
     property var persistedPins: []
@@ -404,11 +406,162 @@ done`
         launchCleanupTimer.restart();
     }
 
+    // Focus a running client reliably (works on both Hyprland Lua and classic configs, across workspaces, with optional cursor:no_warps).
+    readonly property string focusScript: `using_lua="$1"
+keep_mouse="$2"
+ws="$3"
+addr="$4"
+prev="0"
+if [ "$keep_mouse" = "1" ]; then
+    prev=$(hyprctl getoption cursor:no_warps -j 2>/dev/null | sed -n 's/.*"int"[[:space:]]*:[[:space:]]*\\([0-9]*\\).*/\\1/p' | head -n 1)
+    [ -n "$prev" ] || prev="0"
+    if [ "$using_lua" = "1" ]; then
+        hyprctl eval 'hl.config({ cursor = { no_warps = true } })' >/dev/null 2>&1 || true
+    else
+        hyprctl keyword cursor:no_warps 1 >/dev/null 2>&1 || true
+    fi
+fi
+if [ "$using_lua" = "1" ]; then
+    if [ -n "$ws" ] && [ "$ws" -gt 0 ] 2>/dev/null; then
+        hyprctl dispatch "hl.dsp.focus({ workspace = '$ws' })" >/dev/null 2>&1 || true
+    fi
+    hyprctl dispatch "hl.dsp.focus({ window = 'address:$addr' })" >/dev/null 2>&1 || true
+else
+    if [ -n "$ws" ] && [ "$ws" -gt 0 ] 2>/dev/null; then
+        hyprctl dispatch workspace "$ws" >/dev/null 2>&1 || true
+    fi
+    hyprctl dispatch focuswindow "address:$addr" >/dev/null 2>&1 || true
+fi
+if [ "$keep_mouse" = "1" ] && [ "$prev" != "1" ]; then
+    sleep 0.08
+    if [ "$using_lua" = "1" ]; then
+        hyprctl eval 'hl.config({ cursor = { no_warps = false } })' >/dev/null 2>&1 || true
+    else
+        hyprctl keyword cursor:no_warps 0 >/dev/null 2>&1 || true
+    fi
+fi`
+
+    // Switch to a target empty workspace (respecting cursor:no_warps) and launch an app bound to that workspace.
+    readonly property string launchWorkspaceScript: `using_lua="$1"
+keep_mouse="$2"
+ws="$3"
+mode="$4"
+target="$5"
+prev="0"
+if [ "$keep_mouse" = "1" ]; then
+    prev=$(hyprctl getoption cursor:no_warps -j 2>/dev/null | sed -n 's/.*"int"[[:space:]]*:[[:space:]]*\\([0-9]*\\).*/\\1/p' | head -n 1)
+    [ -n "$prev" ] || prev="0"
+    if [ "$using_lua" = "1" ]; then
+        hyprctl eval 'hl.config({ cursor = { no_warps = true } })' >/dev/null 2>&1 || true
+    else
+        hyprctl keyword cursor:no_warps 1 >/dev/null 2>&1 || true
+    fi
+fi
+if [ "$using_lua" = "1" ]; then
+    hyprctl dispatch "hl.dsp.focus({ workspace = '$ws' })" >/dev/null 2>&1 || true
+else
+    hyprctl dispatch workspace "$ws" >/dev/null 2>&1 || true
+fi
+sleep 0.06
+if [ "$mode" = "cmd" ]; then
+    if [ "$using_lua" = "1" ]; then
+        sh -c "$target" >/dev/null 2>&1 &
+    else
+        hyprctl dispatch exec "[workspace $ws] $target" >/dev/null 2>&1 || sh -c "$target" >/dev/null 2>&1 &
+    fi
+else
+    gtk-launch "$target" >/dev/null 2>&1 &
+fi
+if [ "$keep_mouse" = "1" ] && [ "$prev" != "1" ]; then
+    sleep 0.08
+    if [ "$using_lua" = "1" ]; then
+        hyprctl eval 'hl.config({ cursor = { no_warps = false } })' >/dev/null 2>&1 || true
+    else
+        hyprctl keyword cursor:no_warps 0 >/dev/null 2>&1 || true
+    fi
+fi`
+
+    function nextEmptyWorkspaceId(): int {
+        const occupied = {};
+        const wsValues = Hyprland.workspaces && Hyprland.workspaces.values ? Hyprland.workspaces.values : [];
+        for (let i = 0; i < wsValues.length; i++) {
+            const w = wsValues[i];
+            if (w && Number(w.id) > 0)
+                occupied[Number(w.id)] = true;
+        }
+        const clientList = root.clients || [];
+        for (let i = 0; i < clientList.length; i++) {
+            const c = clientList[i];
+            if (c && c.mapped && c.workspace && Number(c.workspace.id) > 0)
+                occupied[Number(c.workspace.id)] = true;
+        }
+        let nextId = 1;
+        while (occupied[nextId])
+            nextId++;
+        return nextId;
+    }
+
+    function focusClient(win: var): void {
+        if (!win || !Hypr.isAddress(win.address))
+            return;
+        const addr = String(win.address);
+        const wsId = win.workspaceId !== undefined && Number(win.workspaceId) > 0 ? Number(win.workspaceId) : 0;
+
+        if (root.keepMouse) {
+            Quickshell.execDetached([
+                "sh",
+                "-c",
+                root.focusScript,
+                "qsbar-plank-focus",
+                Hyprland.usingLua ? "1" : "0",
+                "1",
+                wsId > 0 ? String(wsId) : "",
+                addr
+            ]);
+            return;
+        }
+
+        if (wsId > 0)
+            Hypr.focusWorkspace(wsId);
+        Hypr.focusWindow(addr);
+    }
+
     function launchItem(item: var): void {
         if (!item || item.isSeparator)
             return;
         root.setLaunching(item.key, item.windowCount || 0);
         const cmd = String(item.exec || "").trim();
+
+        if (root.openNewWorkspace) {
+            const nextWs = String(root.nextEmptyWorkspaceId());
+            if (cmd !== "") {
+                Quickshell.execDetached([
+                    "sh",
+                    "-c",
+                    root.launchWorkspaceScript,
+                    "qsbar-plank-launch",
+                    Hyprland.usingLua ? "1" : "0",
+                    root.keepMouse ? "1" : "0",
+                    nextWs,
+                    "cmd",
+                    cmd
+                ]);
+            } else if (item.appId) {
+                Quickshell.execDetached([
+                    "sh",
+                    "-c",
+                    root.launchWorkspaceScript,
+                    "qsbar-plank-launch",
+                    Hyprland.usingLua ? "1" : "0",
+                    root.keepMouse ? "1" : "0",
+                    nextWs,
+                    "desktop",
+                    String(item.appId)
+                ]);
+            }
+            return;
+        }
+
         if (cmd !== "")
             Quickshell.execDetached(["sh", "-c", cmd]);
         else if (item.appId)
@@ -425,11 +578,11 @@ done`
         }
 
         if (item.focused && wins.length > 1) {
-            Hypr.focusWindow(wins[1].address);
+            root.focusClient(wins[1]);
             return;
         }
 
-        Hypr.focusWindow(wins[0].address);
+        root.focusClient(wins[0]);
     }
 
     function closeItem(item: var): void {

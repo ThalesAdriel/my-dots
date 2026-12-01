@@ -180,6 +180,17 @@ Column {
                 onToggled: Settings.showBatteryPercent = !Settings.showBatteryPercent
             }
 
+            ChoiceRow {
+                label: "Battery percentage style"
+                applies: Settings.showBattery && Settings.showBatteryPercent
+                options: [
+                    { value: "outside", label: "Outside" },
+                    { value: "inside", label: "Inside" }
+                ]
+                current: Settings.batteryPercentStyle
+                onPicked: value => Settings.batteryPercentStyle = String(value)
+            }
+
             ToggleRow {
                 label: "Screen recording"
                 checked: Settings.showRecording
@@ -308,6 +319,20 @@ Column {
                 applies: Settings.plankEnabled
                 checked: Settings.macBorderDecoration
                 onToggled: Settings.macBorderDecoration = !Settings.macBorderDecoration
+            }
+
+            ToggleRow {
+                label: "Don't move mouse when clicking an app"
+                applies: Settings.plankEnabled
+                checked: Settings.plankKeepMouse
+                onToggled: Settings.plankKeepMouse = !Settings.plankKeepMouse
+            }
+
+            ToggleRow {
+                label: "Open new apps in an empty workspace"
+                applies: Settings.plankEnabled
+                checked: Settings.plankOpenNewWorkspace
+                onToggled: Settings.plankOpenNewWorkspace = !Settings.plankOpenNewWorkspace
             }
         }
     }

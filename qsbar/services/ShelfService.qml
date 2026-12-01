@@ -12,6 +12,7 @@ Singleton {
     readonly property string position: Settings.shelfPosition === "left" ? "left" : "right"
     readonly property bool autoOpenOnDrag: Settings.shelfAutoOpenOnDrag !== undefined ? Settings.shelfAutoOpenOnDrag : true
     readonly property bool autoHideAfterDrop: Settings.shelfAutoHideAfterDrop !== undefined ? Settings.shelfAutoHideAfterDrop : false
+    readonly property bool showOnHover: Settings.shelfShowOnHover !== undefined ? Boolean(Settings.shelfShowOnHover) : false
     readonly property int panelWidth: Math.max(220, Math.min(380, Settings.shelfWidth !== undefined ? Settings.shelfWidth : 280))
     readonly property int maxItems: Math.max(5, Math.min(30, Settings.shelfMaxItems !== undefined ? Settings.shelfMaxItems : 12))
 

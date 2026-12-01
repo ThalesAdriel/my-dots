@@ -126,6 +126,12 @@ Column {
                 onToggled: Settings.showKeyboardLock = !Settings.showKeyboardLock
             }
 
+            ToggleRow {
+                label: "Auto-hide popup after 5 seconds"
+                checked: Settings.keylockAutoHidePopup
+                onToggled: Settings.keylockAutoHidePopup = !Settings.keylockAutoHidePopup
+            }
+
             ChoiceRow {
                 label: "Lock duration"
                 options: [
@@ -139,11 +145,23 @@ Column {
                 onPicked: value => Settings.keylockDuration = Number(value)
             }
 
+            PanelMessage {
+                width: parent.width
+                visible: KeyboardLockService.locked && !SettingsContext.searching
+                text: "Active: " + KeyboardLockService.statusText + " (" + KeyboardLockService.formattedRemaining + ")"
+            }
+
             ButtonRow {
-                label: Settings.keylockDuration <= 0 ? "Start keyboard cleaning lock (Infinite)" : ("Start keyboard cleaning lock (" + Settings.keylockDuration + "s)")
+                label: KeyboardLockService.locked
+                    ? ("Unlock keyboard (" + KeyboardLockService.formattedRemaining + ")")
+                    : (Settings.keylockDuration <= 0 ? "Start keyboard cleaning lock (Infinite)" : ("Start keyboard cleaning lock (" + Settings.keylockDuration + "s)"))
                 onTriggered: {
-                    UiState.settingsOpen = false;
-                    Quickshell.execDetached(["qs", "ipc", "-p", Quickshell.shellPath("shell.qml"), "call", "keylock", "start", String(Settings.keylockDuration)]);
+                    if (KeyboardLockService.locked) {
+                        KeyboardLockService.stop();
+                    } else {
+                        UiState.settingsOpen = false;
+                        Qt.callLater(() => KeyboardLockService.start(Settings.keylockDuration));
+                    }
                 }
             }
         }
