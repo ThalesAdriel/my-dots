@@ -5,25 +5,26 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 SELF=$(basename "$0")
 
+# Dependencies that come in on their own (grim, slurp, libnotify, wl-clipboard via hyprshot/cliphist;
+# lua-lpeg via vis-lexers; polkit, upower, ffmpeg, adwaita-fonts via other packages) are not listed,
+# so pacman keeps them marked as dependencies and removes them together with what pulled them in.
+
+# ttf-jetbrains-mono-nerd already contains JetBrains Mono and the Nerd Font symbols.
+# wqy-zenhei covers Chinese, Japanese and Korean in one package.
 FONTS="
-adobe-source-han-sans-jp-fonts
-adobe-source-han-sans-kr-fonts
-adwaita-fonts
-gnu-free-fonts
-gsfonts
 noto-fonts
 noto-fonts-emoji
 otf-font-awesome
-ttf-jetbrains-mono
-ttf-nerd-fonts-symbols
+ttf-jetbrains-mono-nerd
+wqy-zenhei
 "
 
 SHELL_PKGS="
+hyprland
 quickshell
 greetd
 networkmanager
 power-profiles-daemon
-upower
 pipewire-alsa
 pipewire-pulse
 wireplumber
@@ -33,52 +34,50 @@ rtkit
 APPS="
 adw-gtk-theme
 awww
-bazaar
-brightnessctl
 cliphist
 eza
 fastfetch
-ffmpeg
-ffmpegthumbnailer
 fish
 flatpak
 fuzzel
-gamemode
 gnome-keyring
-gpu-screen-recorder
-grim
 gvfs-mtp
 hypridle
 hyprshot
 hyprsunset
-imagemagick
 kitty
-libnotify
-lua-lpeg
 luciole
+mpv
 ncdu
 nwg-look
-polkit
 rsync
 satty
-slurp
 starship
 steam
 vis
 vis-lexers
-wl-clipboard
 xdg-desktop-portal-gtk
 xdg-desktop-portal-hyprland
 xdg-terminal-exec
 xdg-user-dirs
-xdg-user-dirs-gtk
 xdg-utils
 xsettingsd
+"
+
+# Installed from Flathub instead of pacman (autostart.lua runs the recorder through flatpak).
+FLATPAKS="
+com.dec05eba.gpu_screen_recorder
+io.github.kolunmi.Bazaar
 "
 
 BLUETOOTH_PKGS="
 bluez
 bluez-utils
+"
+
+# Only useful when the machine has a backlight (laptops); desktops skip it.
+BACKLIGHT_PKGS="
+brightnessctl
 "
 
 SERVICES="
@@ -148,7 +147,28 @@ app_packages() {
     if [ "$WANT_BLUETOOTH" = yes ]; then
         packages="$packages $BLUETOOTH_PKGS"
     fi
+    if has_backlight; then
+        packages="$packages $BACKLIGHT_PKGS"
+    fi
     echo "$packages"
+}
+
+has_backlight() {
+    for dev in /sys/class/backlight/*; do
+        [ -e "$dev" ] && return 0
+    done
+    return 1
+}
+
+install_flatpaks() {
+    echo "==> Installing Flatpak apps"
+    if ! have flatpak; then
+        echo "  flatpak is not installed, skipping"
+        return
+    fi
+    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    # shellcheck disable=SC2086
+    flatpak install -y --noninteractive flathub $FLATPAKS || echo "  some Flatpak apps could not be installed"
 }
 
 mark_executables() {
@@ -305,13 +325,6 @@ post_fixes() {
     if have gsettings; then
         gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
     fi
-
-    if getent group gamemode >/dev/null 2>&1; then
-        sudo usermod -aG gamemode "$(id -un)"
-        echo "  added to the gamemode group, log out and back in to apply it"
-    else
-        echo "  gamemode group not found, skipping usermod"
-    fi
 }
 
 run_fonts() {
@@ -321,6 +334,7 @@ run_fonts() {
 run_apps() {
     ask_bluetooth
     install_packages $(app_packages)
+    install_flatpaks
     enable_services
     post_fixes
 }
@@ -346,6 +360,7 @@ run_full() {
     ask_bluetooth
     install_packages $FONTS $(app_packages)
     have rsync || die "rsync is still not available after package install"
+    install_flatpaks
     install_config
     install_greeter
     enable_services
@@ -391,7 +406,7 @@ Usage: ./$SELF [OPTION]
 Run without arguments to open the interactive menu, or pass one option:
 
   --fonts      Install font packages only
-  --apps       Install shell & app packages (optional Bluetooth), enable services, and apply post-install fixes
+  --apps       Install shell & app packages (optional Bluetooth), Flatpak apps, enable services, and apply post-install fixes
   --config     Sync dotfiles into \$XDG_CONFIG_HOME (backing up replaced files) and install quickgreet
   --full       Full install (fonts, programs, configs, login screen, services, and post-install fixes)
   --greeter    Install/update only the quickgreet login screen and enable greetd
