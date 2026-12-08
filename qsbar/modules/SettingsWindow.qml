@@ -281,7 +281,7 @@ Scope {
         // Clicking anywhere else, a keybind that opens something else, or a window taking focus on its own, puts settings away.
         HyprlandFocusGrab {
             windows: [window]
-            active: scope.open && window.visible
+            active: scope.open && window.visible && !UiState.filePickerOpen
             onCleared: scope.close()
         }
 

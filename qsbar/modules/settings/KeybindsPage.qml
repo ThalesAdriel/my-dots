@@ -178,19 +178,19 @@ Column {
             return { action: "Application launcher (Fuzzel)", category: "Apps & Launchers" };
         if (/launch_first_available\.sh",\s*terminals/.test(expr))
             return { action: "Open terminal", category: "Apps & Launchers" };
-        if (/launch_first_available\.sh",\s*browsers/.test(expr))
+        if (/launch_first_available\.sh",\s*browsers/.test(expr) || /launch_default\.sh",\s*"browser/.test(expr))
             return { action: "Open web browser", category: "Apps & Launchers" };
         if (/launch_first_available\.sh",\s*notes/.test(expr))
             return { action: "Open notes (Obsidian)", category: "Apps & Launchers" };
-        if (/^run\(\s*"nautilus"\s*\)$/.test(expr))
-            return { action: "Open file manager (Nautilus)", category: "Apps & Launchers" };
+        if (/^run\(\s*"(nautilus|luciole)"\s*\)$/.test(expr) || /launch_default\.sh".*filemanager/.test(expr))
+            return { action: "Open file manager", category: "Apps & Launchers" };
         if (/^run\(\s*"kitty -1 vis"\s*\)$/.test(expr))
             return { action: "Open terminal editor (vis)", category: "Apps & Launchers" };
         if (/fuzzel-sysmenu\.sh/.test(expr))
             return { action: "System menu", category: "Apps & Launchers" };
         if (/cliphist/.test(expr))
             return { action: "Clipboard history", category: "Apps & Launchers" };
-        if (/fuzzel-emoji\.sh/.test(expr))
+        if (/fuzzel-emoji\.sh/.test(expr) || /emoji toggle/.test(expr))
             return { action: "Emoji picker", category: "Apps & Launchers" };
         if (/hyprpicker/.test(expr))
             return { action: "Color picker (copy to clipboard)", category: "Apps & Launchers" };

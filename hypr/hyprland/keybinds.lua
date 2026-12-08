@@ -54,7 +54,7 @@ end
 hl.bind(super("space"), launcher("fuzzel"))
 hl.bind(super("Return"), script("launch_first_available.sh", terminals))
 hl.bind(super("T"), script("launch_first_available.sh", terminals))
-hl.bind(super("E"), script("launch_default.sh", "--focus filemanager 'nautilus' 'thunar' 'dolphin' 'nemo' 'pcmanfm'"))
+hl.bind(super("E"), script("launch_default.sh", "--focus filemanager 'luciole' 'nautilus' 'thunar' 'dolphin' 'nemo' 'pcmanfm'"))
 hl.bind(super("W"), script("launch_default.sh", "browser " .. browsers))
 hl.bind(super("X"), run("kitty -1 vis"))
 hl.bind(super("O"), script("launch_first_available.sh", notes))
