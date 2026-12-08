@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "root:/config"
 import "root:/components"
+import "root:/services"
 
 Column {
     id: fieldRow
@@ -63,7 +64,23 @@ Column {
             implicitWidth: 30
             implicitHeight: 30
             glyph: fieldRow.browsing ? Glyphs.xmark : Glyphs.folderOpen
-            onActivated: fieldRow.browsing = !fieldRow.browsing
+            onActivated: {
+                if (fieldRow.browsing) {
+                    fieldRow.browsing = false;
+                    return;
+                }
+                SystemFilePicker.pick({
+                    folders: fieldRow.browse === "folder",
+                    title: fieldRow.label !== "" ? fieldRow.label : (fieldRow.browse === "folder" ? "Choose folder" : "Choose file"),
+                    start: fieldRow.value,
+                    nameFilters: fieldRow.nameFilters
+                }, path => {
+                    fieldRow.browsing = false;
+                    fieldRow.committed(path);
+                }, () => {
+                    fieldRow.browsing = true;
+                });
+            }
         }
     }
 

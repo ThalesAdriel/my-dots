@@ -13,4 +13,7 @@ Singleton {
 
     // Whether anything on screen is waiting to be typed into.
     property bool keyboardCapture: false
+
+    // True while an external system/portal file picker dialog is open so SettingsWindow keeps itself up.
+    property bool filePickerOpen: false
 }

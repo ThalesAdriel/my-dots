@@ -55,7 +55,7 @@ imagemagick
 kitty
 libnotify
 lua-lpeg
-nautilus
+luciole
 ncdu
 nwg-look
 polkit

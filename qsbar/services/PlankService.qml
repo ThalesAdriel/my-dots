@@ -28,7 +28,7 @@ Singleton {
     readonly property bool keepMouse: Settings.plankKeepMouse !== undefined ? Boolean(Settings.plankKeepMouse) : false
     readonly property bool openNewWorkspace: Settings.plankOpenNewWorkspace !== undefined ? Boolean(Settings.plankOpenNewWorkspace) : false
 
-    property var defaultPinnedApps: ["firefox", "kitty", "nautilus"]
+    property var defaultPinnedApps: ["firefox", "kitty", "luciole"]
     property var persistedPins: []
     property bool pinsLoaded: false
     property string _lastPinsWritten: ""

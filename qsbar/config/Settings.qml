@@ -211,7 +211,7 @@ Singleton {
         adapter.plankShowRunningDots = true;
         adapter.plankKeepMouse = false;
         adapter.plankOpenNewWorkspace = false;
-        adapter.plankPinnedApps = ["firefox", "kitty", "nautilus"];
+        adapter.plankPinnedApps = ["firefox", "kitty", "luciole"];
         adapter.shelfEnabled = true;
         adapter.shelfPosition = "right";
         adapter.shelfAutoOpenOnDrag = true;
@@ -325,7 +325,7 @@ Singleton {
             property bool plankShowRunningDots: true
             property bool plankKeepMouse: false
             property bool plankOpenNewWorkspace: false
-            property var plankPinnedApps: ["firefox", "kitty", "nautilus"]
+            property var plankPinnedApps: ["firefox", "kitty", "luciole"]
 
             property bool shelfEnabled: true
             property string shelfPosition: "right"
