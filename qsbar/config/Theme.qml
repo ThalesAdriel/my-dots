@@ -74,7 +74,7 @@ Singleton {
 
     // Font Awesome Free splits Brands off into its own family, and only the bluetooth glyph needs it.
     readonly property string brandFamily: resolveFamily(["Font Awesome 7 Brands Regular", "Font Awesome 7 Brands", "Font Awesome 6 Brands Regular", "Font Awesome 6 Brands", "Font Awesome 5 Brands Regular", "Font Awesome 5 Brands", "Symbols Nerd Font"])
-    readonly property string glyphFamily: resolveFamily(["Noto Sans CJK JP", "Noto Sans CJK SC", "Source Han Sans", "Noto Serif CJK JP"])
+    readonly property string glyphFamily: resolveFamily(["Noto Sans CJK JP", "Noto Sans CJK SC", "Source Han Sans", "Noto Serif CJK JP", "WenQuanYi Zen Hei"])
 
     readonly property int fontSize: 13
     readonly property int fontSizeSmall: 11
