@@ -44,7 +44,9 @@ Singleton {
     property bool startupPolicyApplied: false
 
     // Active interface IPv4/IPv6 info & connection settings, only populated during full reads (Settings / open panel).
+    property string activeDevice: ""
     property string activeConnection: ""
+    property string activeConnectionUuid: ""
     property string ipAddress: ""
     property string gateway: ""
     property string dnsServers: ""
@@ -324,41 +326,62 @@ Singleton {
         ], "");
     }
 
+    function activeTargetArgs(): var {
+        if (root.activeConnectionUuid !== "" && !root.activeConnectionUuid.startsWith("-"))
+            return ["uuid", root.activeConnectionUuid];
+        if (root.usableName(root.activeConnection))
+            return ["id", root.activeConnection];
+        return null;
+    }
+
     function setDnsPreset(preset: string, customList: string): void {
-        if (!root.usableName(root.activeConnection))
+        const target = root.activeTargetArgs();
+        if (!target)
             return;
 
         let args;
+        let nextCustom = "";
         if (preset === "auto") {
             args = ["ipv4.ignore-auto-dns", "no", "ipv4.dns", "", "ipv6.ignore-auto-dns", "no", "ipv6.dns", ""];
         } else if (preset === "cloudflare") {
             args = ["ipv4.ignore-auto-dns", "yes", "ipv4.dns", "1.1.1.1 1.0.0.1", "ipv6.ignore-auto-dns", "yes", "ipv6.dns", "2606:4700:4700::1111 2606:4700:4700::1001"];
+            nextCustom = "1.1.1.1 1.0.0.1";
         } else if (preset === "google") {
             args = ["ipv4.ignore-auto-dns", "yes", "ipv4.dns", "8.8.8.8 8.8.4.4", "ipv6.ignore-auto-dns", "yes", "ipv6.dns", "2001:4860:4860::8888 2001:4860:4860::8844"];
+            nextCustom = "8.8.8.8 8.8.4.4";
         } else if (preset === "quad9") {
             args = ["ipv4.ignore-auto-dns", "yes", "ipv4.dns", "9.9.9.9 149.112.112.112", "ipv6.ignore-auto-dns", "yes", "ipv6.dns", "2620:fe::fe 2620:fe::9"];
+            nextCustom = "9.9.9.9 149.112.112.112";
         } else if (preset === "custom") {
-            const tokens = String(customList || "").replace(/,/g, " ").trim().split(/\s+/).filter(t => t !== "");
+            const tokens = String(customList || "").replace(/[,;]/g, " ").trim().split(/\s+/).filter(t => t !== "");
             if (tokens.length === 0 || tokens.some(t => !/^[0-9a-fA-F.:]+$/.test(t))) {
                 root.lastError = "Invalid DNS server list";
                 return;
             }
             const v4 = tokens.filter(t => t.indexOf(":") === -1);
             const v6 = tokens.filter(t => t.indexOf(":") !== -1);
+            // Always ignore both IPv4 DHCP DNS and IPv6 RDNSS/DHCPv6 DNS so ISP DNS cannot leak back in on lease/RA renewal.
             args = [
-                "ipv4.ignore-auto-dns", v4.length > 0 ? "yes" : "no",
+                "ipv4.ignore-auto-dns", "yes",
                 "ipv4.dns", v4.join(" "),
-                "ipv6.ignore-auto-dns", v6.length > 0 ? "yes" : "no",
+                "ipv6.ignore-auto-dns", "yes",
                 "ipv6.dns", v6.join(" ")
             ];
+            nextCustom = tokens.join(" ");
         } else {
             return;
         }
 
-        root.runQueue([
-            ["nmcli", "connection", "modify", "id", root.activeConnection].concat(args),
-            ["nmcli", "connection", "up", "id", root.activeConnection]
-        ], "");
+        // Reflect immediately in UI while nmcli writes & reapplies persistently.
+        root.dnsPreset = preset;
+        root.customDns = nextCustom;
+
+        const modifyCmd = ["nmcli", "connection", "modify", target[0], target[1]].concat(args);
+        const applyCmd = root.activeDevice !== ""
+            ? ["sh", "-c", "nmcli device reapply \"$1\" 2>/dev/null || nmcli connection up \"$2\" \"$3\"", "qsbar-net-reapply", root.activeDevice, target[0], target[1]]
+            : ["nmcli", "connection", "up", target[0], target[1]];
+
+        root.runQueue([modifyCmd, applyCmd], "");
     }
 
     function setIpv4Auto(): void {
@@ -628,11 +651,18 @@ if [ "$1" = full ]; then
         END { if (eth != "") print eth; else if (wifi != "") print wifi }
     ')
     if [ -n "$dev" ]; then
-        nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.GATEWAY,IP6.DNS device show "$dev" 2>/dev/null
-        con=$(printf '%s\\n' "$devs" | awk -F: -v d="$dev" '$1 == d { print $4; exit }')
-        if [ -n "$con" ]; then
+        dev_info=$(nmcli -t -f GENERAL.CONNECTION,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.GATEWAY,IP6.DNS device show "$dev" 2>/dev/null)
+        printf 'ACTIVE_DEV:%s\\n' "$dev"
+        printf '%s\\n' "$dev_info"
+        uuid=$(printf '%s\\n' "$dev_info" | awk -F: '$1 == "GENERAL.CON-UUID" { sub(/^[^:]*:/, ""); print; exit }')
+        con=$(printf '%s\\n' "$dev_info" | awk -F: '$1 == "GENERAL.CONNECTION" { sub(/^[^:]*:/, ""); print; exit }')
+        if [ -n "$uuid" ]; then
+            printf 'CONN_UUID:%s\\n' "$uuid"
+            [ -n "$con" ] && printf 'CONN_NAME:%s\\n' "$con"
+            nmcli -t -f ipv4.method,ipv4.ignore-auto-dns,ipv4.dns,ipv6.method,ipv6.ignore-auto-dns,ipv6.dns,connection.autoconnect,802-11-wireless.cloned-mac-address,802-11-wireless.mode connection show uuid "$uuid" 2>/dev/null
+        elif [ -n "$con" ]; then
             printf 'CONN_NAME:%s\\n' "$con"
-            nmcli -t -f ipv4.method,ipv4.ignore-auto-dns,ipv4.dns,ipv6.method,connection.autoconnect,802-11-wireless.cloned-mac-address,802-11-wireless.mode connection show id "$con" 2>/dev/null
+            nmcli -t -f ipv4.method,ipv4.ignore-auto-dns,ipv4.dns,ipv6.method,ipv6.ignore-auto-dns,ipv6.dns,connection.autoconnect,802-11-wireless.cloned-mac-address,802-11-wireless.mode connection show id "$con" 2>/dev/null
         fi
     fi
 else
@@ -647,7 +677,9 @@ exit 0`
         const ethProfiles = [];
         const vpns = [];
         const activeVpns = [];
+        let activeDevice = "";
         let activeConnection = "";
+        let activeConnectionUuid = "";
         let ipAddress = "";
         let gateway = "";
         const dnsList = [];
@@ -656,8 +688,10 @@ exit 0`
         const dns6List = [];
         let ipv4Method = "auto";
         let ipv6Method = "auto";
-        let ignoreAutoDns = false;
-        let configuredDns = "";
+        let ignoreAutoDns4 = false;
+        let ignoreAutoDns6 = false;
+        let configuredDns4 = "";
+        let configuredDns6 = "";
         let autoconnect = true;
         let macMode = "permanent";
         let hotspotActive = false;
@@ -685,16 +719,24 @@ exit 0`
                 const val = line.slice(idx + 1).trim().replace(/\\:/g, ":");
                 if (!val)
                     continue;
-                if (key === "CONN_NAME")
+                if (key === "ACTIVE_DEV")
+                    activeDevice = val;
+                else if (key === "CONN_UUID")
+                    activeConnectionUuid = val;
+                else if (key === "CONN_NAME")
                     activeConnection = val;
                 else if (key === "ipv4.method")
                     ipv4Method = val;
                 else if (key === "ipv6.method")
                     ipv6Method = val;
                 else if (key === "ipv4.ignore-auto-dns")
-                    ignoreAutoDns = val === "yes";
+                    ignoreAutoDns4 = val === "yes";
                 else if (key === "ipv4.dns")
-                    configuredDns = val;
+                    configuredDns4 = val;
+                else if (key === "ipv6.ignore-auto-dns")
+                    ignoreAutoDns6 = val === "yes";
+                else if (key === "ipv6.dns")
+                    configuredDns6 = val;
                 else if (key === "connection.autoconnect")
                     autoconnect = val !== "no";
                 else if (key === "802-11-wireless.cloned-mac-address")
@@ -787,7 +829,9 @@ exit 0`
             root.vpns = vpns;
             if (root.activeConnection !== activeConnection)
                 root.revealedPassword = "";
+            root.activeDevice = activeDevice;
             root.activeConnection = activeConnection;
+            root.activeConnectionUuid = activeConnectionUuid;
             root.ipAddress = ipAddress;
             root.gateway = gateway;
             root.dnsServers = dnsList.join(", ");
@@ -799,20 +843,28 @@ exit 0`
             root.autoconnect = autoconnect;
             root.macMode = macMode;
             root.hotspotActive = hotspotActive;
-            if (!ignoreAutoDns || configuredDns === "") {
-                root.dnsPreset = "auto";
-                root.customDns = "";
-            } else {
-                const norm = configuredDns.replace(/,/g, " ").trim().replace(/\s+/g, " ");
-                if (norm === "1.1.1.1 1.0.0.1" || norm === "1.1.1.1")
+
+            // Only update DNS preset/custom state when an active connection profile was actually read and no DNS write is in flight.
+            if (activeConnection !== "" && !root.busy) {
+                const norm4 = configuredDns4.replace(/[,;]/g, " ").trim().replace(/\s+/g, " ");
+                const norm6 = configuredDns6.replace(/[,;]/g, " ").trim().replace(/\s+/g, " ");
+                const hasCustom = (ignoreAutoDns4 && norm4 !== "") || (ignoreAutoDns6 && norm6 !== "");
+                if (!hasCustom) {
+                    root.dnsPreset = "auto";
+                    root.customDns = "";
+                } else if (norm4 === "1.1.1.1 1.0.0.1" || norm4 === "1.1.1.1") {
                     root.dnsPreset = "cloudflare";
-                else if (norm === "8.8.8.8 8.8.4.4" || norm === "8.8.8.8")
+                    root.customDns = norm4;
+                } else if (norm4 === "8.8.8.8 8.8.4.4" || norm4 === "8.8.8.8") {
                     root.dnsPreset = "google";
-                else if (norm === "9.9.9.9 149.112.112.112" || norm === "9.9.9.9")
+                    root.customDns = norm4;
+                } else if (norm4 === "9.9.9.9 149.112.112.112" || norm4 === "9.9.9.9") {
                     root.dnsPreset = "quad9";
-                else
+                    root.customDns = norm4;
+                } else {
                     root.dnsPreset = "custom";
-                root.customDns = norm;
+                    root.customDns = [norm4, norm6].filter(s => s !== "").join(" ");
+                }
             }
         }
 
