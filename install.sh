@@ -119,6 +119,7 @@ quickgreet
 "
 
 WANT_BLUETOOTH=no
+DRY_RUN=no
 
 die() {
     echo "error: $*" >&2
@@ -231,7 +232,11 @@ sync_dotfiles() {
         backup="$final.partial"
     fi
 
-    mkdir -p "$CONFIG_DIR"
+    if [ "$DRY_RUN" = yes ]; then
+        # rsync needs a folder to compare with, and this one stays empty.
+        backup=$(mktemp -d)
+    fi
+    [ "$DRY_RUN" = yes ] || mkdir -p "$CONFIG_DIR"
     [ -d "$backup" ] || mkdir -m 700 "$backup"
 
     for dir in "$SCRIPT_DIR"/*/; do
@@ -241,7 +246,7 @@ sync_dotfiles() {
             .git | tests) continue ;;
         esac
 
-        mkdir -p "$CONFIG_DIR/$name"
+        [ "$DRY_RUN" = yes ] || mkdir -p "$CONFIG_DIR/$name"
 
         set -- -a --checksum --info=stats1 --backup --backup-dir="$backup/$name" \
             --chmod=D755,F644 \
@@ -269,7 +274,8 @@ sync_dotfiles() {
         fi
 
         mkdir -p "$backup/$name"
-        rsync "$@" "$dir" "$CONFIG_DIR/$name/"
+        label="$name/"
+        run_rsync "$@" "$dir" "$CONFIG_DIR/$name/"
         rmdir "$backup/$name" 2>/dev/null || true
     done
 
@@ -277,8 +283,14 @@ sync_dotfiles() {
         if [ "$mode" = update ] && [ -e "$CONFIG_DIR/$file" ]; then
             continue
         fi
-        rsync -a --checksum --chmod=F644 --backup --backup-dir="$backup" "$SCRIPT_DIR/$file" "$CONFIG_DIR/"
+        label=""
+        run_rsync -a --checksum --chmod=F644 --backup --backup-dir="$backup" "$SCRIPT_DIR/$file" "$CONFIG_DIR/"
     done
+
+    if [ "$DRY_RUN" = yes ]; then
+        rmdir "$backup"
+        return
+    fi
 
     if rmdir "$backup" 2>/dev/null; then
         echo "  nothing was replaced, no new backup"
@@ -291,6 +303,22 @@ sync_dotfiles() {
     fi
 
     mark_executables
+}
+
+# One line per file whose content would change. Same options as the real sync, plus --dry-run.
+preview_rsync() {
+    rsync "$@" --dry-run --info=stats0 --out-format='%i %n' | sed -n \
+        -e "s|^>f+++++++++ |  new      $label|p" \
+        -e "s|^>f[^ ]* |  replace  $label|p" \
+        -e "/\/\$/!s|^\*deleting *|  delete   $label|p"
+}
+
+run_rsync() {
+    if [ "$DRY_RUN" = yes ]; then
+        preview_rsync "$@"
+    else
+        rsync "$@"
+    fi
 }
 
 install_config() {
@@ -429,6 +457,20 @@ run_greeter() {
     install_greeter
 }
 
+run_preview() {
+    check_dotfiles
+    DRY_RUN=yes
+    case "$1" in
+        "" | --update) update_config ;;
+        --config) install_config ;;
+        *) die "--dry-run only works with --update or --config" ;;
+    esac
+    if [ "$1" = --config ] || [ -d /usr/share/quickgreet ]; then
+        echo "  the login screen in /usr/share/quickgreet would be refreshed too"
+    fi
+    echo "Nothing was changed."
+}
+
 menu() {
     echo "==== Hyprland dotfiles installer ===="
     echo "1) Fonts only"
@@ -465,6 +507,8 @@ Run without arguments to open the interactive menu, or pass one option:
   --full       Full install (fonts, programs, configs, login screen, services, and post-install fixes)
   --greeter    Install/update only the quickgreet login screen and enable greetd
   --update     Update dotfiles, preserving local customizations and keeping one backup
+  --dry-run [--update|--config]
+               List the files --update (the default) or --config would add, replace or delete
   -h, --help   Show this help message and exit
 EOF
 }
@@ -475,6 +519,11 @@ case "${1:-}" in
         exit 0
         ;;
 esac
+
+if [ "${1:-}" = --dry-run ]; then
+    run_preview "${2:-}"
+    exit 0
+fi
 
 check_environment
 

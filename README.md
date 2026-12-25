@@ -19,7 +19,7 @@ Run interactively with a menu:
 Or pass an option directly:
 
 ```sh
-./install.sh [--fonts|--apps|--config|--full|--greeter|--update|--help]
+./install.sh [--fonts|--apps|--config|--full|--greeter|--update|--dry-run|--help]
 ```
 
 | Option | What it does |
@@ -30,6 +30,7 @@ Or pass an option directly:
 | `--full` | Full setup: fonts, programs, configs, login screen, services, and post-install fixes |
 | `--greeter` | Installs/updates only the `quickgreet` login screen (`/usr/share/quickgreet`) and enables `greetd` |
 | `--update` | Updates dotfiles (keeping the replaced files of the last update in `~/.config_backup_update`), preserving local customizations (`theme.lua`, `monitors.lua`, `gaming.lua`, `autostart.lua`, `input.lua`, `hypridle.conf`, `quicklock.json`, `quickgreet.json`, `fish_variables`, `xsettingsd.conf`, `starship.toml`, `pavucontrol.ini`) and any extra files you added outside `qsbar`, `quicklock` and `quickgreet`, and refreshing `quickgreet` if installed |
+| `--dry-run` | Lists the files `--update` would add, replace or delete, without changing anything (`--dry-run --config` does the same for `--config`) |
 | `-h`, `--help` | Prints usage information |
 
 > **Tip:** Run `./install.sh` as your normal user (not `root`) — it calls `sudo` only when needed.

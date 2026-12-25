@@ -1,8 +1,10 @@
 """Runs the real install.sh against a throwaway $HOME; only the root-side commands are faked."""
 import os
 import re
+import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 from helpers import REPO, Sandbox
 
@@ -205,6 +207,65 @@ class Packages(InstallTest):
         packages, warning = self.asked("core extra multilib")
         self.assertIn("steam", packages)
         self.assertEqual(warning, "")
+
+
+class DryRun(InstallTest):
+    def tree(self):
+        return {p.relative_to(self.home): p.read_bytes() if p.is_file() else None for p in self.home.rglob("*")}
+
+    def preview(self, *args):
+        before = self.tree()
+        out = self.run_all("--dry-run", *args).stdout
+        self.assertEqual(self.tree(), before, "--dry-run changed something")
+        found = {"new": set(), "replace": set(), "delete": set()}
+        for action, path in re.findall(r"^  (new|replace|delete) +(.+)$", out, re.M):
+            found[action].add(path)
+        return found
+
+    def check_against_the_real_run(self, mode):
+        """What it announces has to be exactly what the real run then does."""
+        self.fill(PERSONAL + PRESERVED + STALE + ["kitty/kitty.conf"])
+        shutil.copy(REPO / "LICENSE", self.config / "mpv/mpv.conf")
+        (self.config / "vis").mkdir(exist_ok=True)
+        shutil.copy(REPO / "vis/visrc.lua", self.config / "vis/visrc.lua")
+        announced = self.preview(mode)
+        files = lambda: {str(p.relative_to(self.config)): p.read_bytes() for p in self.config.rglob("*") if p.is_file()}
+        before = files()
+        self.install(mode)
+        after = files()
+        self.assertEqual(announced["new"], after.keys() - before.keys())
+        self.assertEqual(announced["delete"], before.keys() - after.keys())
+        self.assertEqual(announced["replace"], {p for p in before.keys() & after.keys() if before[p] != after[p]})
+        self.assertEqual(announced["delete"], set(STALE))
+        self.assertIn("kitty/kitty.conf", announced["replace"])
+        self.assertNotIn("vis/visrc.lua", announced["replace"])
+
+    def test_update(self):
+        self.check_against_the_real_run("--update")
+
+    def test_config(self):
+        self.check_against_the_real_run("--config")
+
+    def test_update_is_the_default(self):
+        self.fill(PRESERVED + STALE)
+        self.assertEqual(self.preview(), self.preview("--update"))
+
+    def test_without_a_config_folder(self):
+        self.config.rmdir()
+        found = self.preview()
+        self.assertIn("starship.toml", found["new"])
+        self.assertIn("qsbar/shell.qml", found["new"])
+        self.assertFalse(self.config.exists())
+
+    def test_nothing_to_do(self):
+        self.install("--update")
+        self.assertEqual(self.preview(), {"new": set(), "replace": set(), "delete": set()})
+
+    def test_other_options_are_refused(self):
+        result = subprocess.run(["sh", str(REPO / "install.sh"), "--dry-run", "--full"], env=self.env(), capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("only works with", result.stderr)
+        self.assertEqual(self.tree(), {Path(".config"): None})
 
 
 class GreeterKeyboard(InstallTest):
