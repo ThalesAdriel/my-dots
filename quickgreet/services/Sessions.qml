@@ -51,11 +51,11 @@ Singleton {
             const name = entry.Name || id;
             const desktops = (entry.DesktopNames || name).replace(/;+$/, "").replace(/;/g, ":");
 
-            // Exec quoting is the shell's double quoting.
+            // greetd joins this with spaces and hands it to sh, which reads the quotes of Exec. Another sh -c here loses the arguments.
             found.push({
                 id: id,
                 name: name,
-                command: ["/bin/sh", "-c", entry.Exec],
+                command: [entry.Exec],
                 environment: ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=" + id, "XDG_CURRENT_DESKTOP=" + desktops]
             });
         }
