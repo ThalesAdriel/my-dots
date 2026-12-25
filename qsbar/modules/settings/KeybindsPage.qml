@@ -190,7 +190,7 @@ Column {
             return { action: "System menu", category: "Apps & Launchers" };
         if (/cliphist/.test(expr))
             return { action: "Clipboard history", category: "Apps & Launchers" };
-        if (/fuzzel-emoji\.sh/.test(expr) || /emoji toggle/.test(expr))
+        if (/emoji toggle/.test(expr))
             return { action: "Emoji picker", category: "Apps & Launchers" };
         if (/hyprpicker/.test(expr))
             return { action: "Color picker (copy to clipboard)", category: "Apps & Launchers" };
