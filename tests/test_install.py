@@ -295,12 +295,21 @@ esac
         self.install("--update")
         before = (self.config / "hypr/hyprland/theme.lua").read_text()
         self.install("--theme")
-        self.assertEqual((self.tmp / "theme-args").read_text(), f"--dest {self.icons} --theme red\n")
+        self.assertEqual((self.tmp / "theme-args").read_text(), f"--dest {self.icons} --theme red --alternative\n")
         after = (self.config / "hypr/hyprland/theme.lua").read_text()
         self.assertEqual(after, before.replace('icon_theme = "Adwaita"', 'icon_theme = "WhiteSur-red-dark"'))
         self.assertNotEqual(after, before)
         self.assertIn('Net/IconThemeName "WhiteSur-red-dark"\n', (self.config / "xsettingsd/xsettingsd.conf").read_text())
         self.assertIn("icon-theme WhiteSur-red-dark", (self.tmp / "calls").read_text())
+
+    def test_alternative_icons_unless_i_say_no(self):
+        self.install("--update")
+        for answer, extra in (("", " --alternative"), ("\n", " --alternative"), ("y\n", " --alternative"), ("n\n", ""), ("No\n", "")):
+            for args, before in ((["--theme"], ""), ([], "7\n"), (["--full"], "y\nn\ny\n")):
+                with self.subTest(answer=answer, args=args):
+                    (self.tmp / "theme-args").unlink(missing_ok=True)
+                    self.run_ok(["sh", str(REPO / "install.sh"), *args], input=before + answer)
+                    self.assertEqual((self.tmp / "theme-args").read_text(), f"--dest {self.icons} --theme red{extra}\n")
 
     def test_update_keeps_it(self):
         self.install("--update")

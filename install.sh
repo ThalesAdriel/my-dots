@@ -127,6 +127,7 @@ THEME_REPO=https://github.com/vinceliuice/WhiteSur-icon-theme
 THEME_TAG=2026-09-10
 THEME_COMMIT=73d8040da51a9ed74e47c7366e7e9ff437601a5c
 THEME_NAME=WhiteSur-red-dark
+THEME_ALTERNATIVE=--alternative
 DRY_RUN=no
 
 die() {
@@ -156,7 +157,17 @@ ask_bluetooth() {
 ask_theme() {
     if confirm "Install the WhiteSur icon theme (red) and use it?"; then
         WANT_THEME=yes
+        ask_alternative
     fi
+}
+
+# Enter, or nobody to answer, means yes.
+ask_alternative() {
+    printf 'Use the alternative app icons instead of the macOS ones (recommended)? [Y/n]: '
+    read -r reply || echo
+    case "$reply" in
+        [nN] | [nN][oO]) THEME_ALTERNATIVE= ;;
+    esac
 }
 
 check_environment() {
@@ -400,7 +411,7 @@ install_theme() {
     theme_dir=$(mktemp -d)
     if git -c advice.detachedHead=false clone -q --depth 1 --branch "$THEME_TAG" "$THEME_REPO" "$theme_dir/src" &&
         [ "$(git -C "$theme_dir/src" rev-parse HEAD)" = "$THEME_COMMIT" ] &&
-        bash "$theme_dir/src/install.sh" --dest "${XDG_DATA_HOME:-$HOME/.local/share}/icons" --theme red >/dev/null; then
+        bash "$theme_dir/src/install.sh" --dest "${XDG_DATA_HOME:-$HOME/.local/share}/icons" --theme red $THEME_ALTERNATIVE >/dev/null; then
         rm -rf "$theme_dir"
     else
         rm -rf "$theme_dir"
@@ -501,6 +512,11 @@ run_full() {
     post_fixes
 }
 
+run_theme() {
+    ask_alternative
+    install_theme
+}
+
 run_greeter() {
     have rsync || die "rsync is not installed (run: sudo pacman -S rsync)"
     [ -d "$CONFIG_DIR/quickgreet" ] || die "no quickgreet/ in $CONFIG_DIR; install the config files first"
@@ -543,7 +559,7 @@ menu() {
         4) run_full ;;
         5) run_greeter ;;
         6) run_update ;;
-        7) install_theme ;;
+        7) run_theme ;;
         8) echo "Bye"; exit 0 ;;
         *) die "invalid choice" ;;
     esac
@@ -588,7 +604,7 @@ case "${1:-}" in
     --config) run_config ;;
     --full) run_full ;;
     --greeter) run_greeter ;;
-    --theme) install_theme ;;
+    --theme) run_theme ;;
     --update) run_update ;;
     "") menu ;;
     *) die "unknown option '$1'; run './$SELF --help' for usage" ;;
