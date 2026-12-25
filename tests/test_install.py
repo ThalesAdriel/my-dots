@@ -532,5 +532,77 @@ class GreeterKeyboard(InstallTest):
         self.assertFalse((self.config / "hypr/hyprland/input.lua").exists())
 
 
+class Check(InstallTest):
+    def setUp(self):
+        super().setUp()
+        self.missing = self.tmp / "missing"
+        self.missing.write_text("")
+        self.disabled = self.tmp / "disabled"
+        self.disabled.write_text("")
+        self.verdict = self.tmp / "verdict"
+        self.verdict.write_text("config ok\n")
+        self.stub("pacman", f'[ "$1" = -T ] || {{ echo "$*" >> "{self.tmp}/changed"; exit; }}\nshift\nfor p; do grep -x "$p" "{self.missing}"; done\nexit 0\n')
+        self.stub("pacman-conf", "echo multilib\n")
+        self.stub("flatpak", f'[ "$1" = info ] && ! grep -qx "$2" "{self.missing}"\n')
+        self.stub("systemctl", f'[ "$1" = is-enabled ] && ! grep -qx "$2" "{self.disabled}"\n')
+        self.stub("Hyprland", f'cat "{self.verdict}"\n')
+        self.install("--update")
+        self.stub("sudo", f'echo "$*" >> "{self.tmp}/changed"\n')
+
+    def check(self):
+        before = {p: p.read_bytes() for p in self.home.rglob("*") if p.is_file()}
+        result = subprocess.run(["sh", str(REPO / "install.sh"), "--check"], env=self.env(), capture_output=True, text=True, timeout=60)
+        self.assertEqual({p: p.read_bytes() for p in self.home.rglob("*") if p.is_file()}, before)
+        self.assertFalse((self.tmp / "changed").exists(), "--check changed something")
+        # The login screen lives in /usr/share, so e2e.sh is what checks it.
+        lines = [l for l in result.stdout.splitlines() if "login screen" not in l and "greetd" not in l]
+        return result.returncode, "\n".join(l for l in lines if not l.startswith("ok "))
+
+    def test_nothing_wrong(self):
+        self.assertEqual(self.check()[1], "Nothing to fix.")
+
+    def test_desktop_package_missing_fails(self):
+        self.missing.write_text("quickshell\nrtkit\n")
+        code, out = self.check()
+        self.assertEqual(code, 1)
+        self.assertNotIn("apps and fonts", out)
+        self.assertIn("FAIL  desktop packages missing, run: sudo pacman -S --needed quickshell rtkit\n", out)
+
+    def test_app_missing_only_warns(self):
+        self.missing.write_text("steam\ncom.dec05eba.gpu_screen_recorder\n")
+        out = self.check()[1]
+        self.assertIn("warn  apps and fonts missing, run: sudo pacman -S --needed steam\n", out)
+        self.assertIn("run: flatpak install flathub com.dec05eba.gpu_screen_recorder\n", out)
+        self.assertNotIn("FAIL", out)
+
+    def test_disabled_service(self):
+        self.disabled.write_text("NetworkManager.service\n")
+        self.assertIn("warn  NetworkManager.service is not enabled", self.check()[1])
+
+    def test_broken_hyprland_config(self):
+        self.verdict.write_text("general.lua:3: oops\n")
+        code, out = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("general.lua:3: oops", out)
+
+    def test_changed_files_are_counted(self):
+        self.write("kitty/kitty.conf", MINE)
+        self.write("mpv/mpv.conf", MINE)
+        self.assertIn("warn  2 files differ from this clone", self.check()[1])
+
+    def test_lock_screen_that_cannot_run(self):
+        (self.config / "quicklock/quicklock").chmod(0o644)
+        code, out = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("quicklock/quicklock is missing or not executable", out)
+
+    def test_without_configs(self):
+        shutil.rmtree(self.config)
+        self.config.mkdir()
+        code, out = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("run: ./install.sh --config", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -64,6 +64,15 @@ is "greeter can read the layout qsbar saves" "$(printf 'layout=us\nvariant=intl'
 is "qsbar can write it without sudo" yes "$([ -w /var/lib/quickgreet/keyboard ] && echo yes)"
 config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
 
+echo "== --check"
+check=$("$repo/install.sh" --check) && code=0 || code=$?
+echo "$check"
+is "only the packages this container does not have are wrong" "1 FAIL desktop" "$code $(awk '$1 == "FAIL" { print $1, $2 }' <<<"$check")"
+is "login screen checked" "ok    login screen, keyboard us intl" "$(grep 'login screen' <<<"$check")"
+printf 'layout=br\nvariant=\n' >/var/lib/quickgreet/keyboard
+is "different keyboards are noticed" 1 "$("$repo/install.sh" --check | grep -c 'FAIL  the login screen and the desktop use different keyboards')"
+printf 'layout=us\nvariant=intl\n' >/var/lib/quickgreet/keyboard
+
 echo "== --theme"
 # Enter keeps the alternative icons, then pacman asks before it installs gtk-update-icon-cache.
 "$repo/install.sh" --theme <<<$'\ny'

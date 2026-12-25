@@ -662,6 +662,109 @@ run_greeter() {
     install_greeter
 }
 
+report() {
+    printf '%-5s %s\n' "$1" "$2"
+    [ "$1" != FAIL ] || problems=$((problems + 1))
+}
+
+# check_packages <FAIL|warn> <what they are> <packages>
+check_packages() {
+    level=$1
+    what=$2
+    shift 2
+    missing=$(pacman -T "$@" | tr '\n' ' ') || true
+    if [ -z "$missing" ]; then
+        report ok "$what"
+    else
+        report "$level" "$what missing, run: sudo pacman -S --needed ${missing% }"
+    fi
+}
+
+check_flatpaks() {
+    missing=""
+    for app in $FLATPAKS; do
+        flatpak info "$app" >/dev/null 2>&1 || missing="$missing $app"
+    done
+    if [ -z "$missing" ]; then
+        report ok "Flatpak apps"
+    else
+        report warn "Flatpak apps missing, run: flatpak install flathub$missing"
+    fi
+}
+
+check_unit() {
+    if systemctl is-enabled "$1" >/dev/null 2>&1; then
+        report ok "$1"
+    else
+        report "$2" "$1 is not enabled, run: sudo systemctl enable $1"
+    fi
+}
+
+check_configs() {
+    if [ ! -f "$CONFIG_DIR/hypr/hyprland.lua" ]; then
+        report FAIL "the config files are not in $CONFIG_DIR, run: ./$SELF --config"
+        return
+    fi
+    if have Hyprland; then
+        out=$(Hyprland --verify-config --config "$CONFIG_DIR/hypr/hyprland.lua" 2>&1) || true
+        if [ "$(echo "$out" | tail -n 1)" = "config ok" ]; then
+            report ok "Hyprland accepts the config"
+        else
+            report FAIL "Hyprland refuses the config:"
+            echo "$out" | tail -n 5 | sed 's/^/        /'
+        fi
+    fi
+    for file in quicklock/quicklock hypr/hyprland/scripts/power.sh; do
+        [ -x "$CONFIG_DIR/$file" ] || report FAIL "$CONFIG_DIR/$file is missing or not executable, run: ./$SELF --update"
+    done
+    if have rsync; then
+        changed=$( (DRY_RUN=yes; update_config) | grep -cE '^  (new|replace|delete) ') || true
+        if [ "$changed" = 0 ]; then
+            report ok "same files as this clone"
+        else
+            report warn "$changed files differ from this clone, see: ./$SELF --dry-run"
+        fi
+    fi
+}
+
+check_greeter() {
+    if [ ! -x /usr/share/quickgreet/quickgreet ] || ! grep -q quickgreet /etc/greetd/config.toml 2>/dev/null; then
+        report warn "the login screen is not installed, run: ./$SELF --greeter"
+        return
+    fi
+    check_unit greetd.service FAIL
+    layout=$(hypr_input kb_layout)
+    variant=$(hypr_input kb_variant)
+    if [ "$(cat "$GREETER_DIR/keyboard" 2>/dev/null)" = "$(printf 'layout=%s\nvariant=%s' "$layout" "$variant")" ]; then
+        report ok "login screen, keyboard $layout${variant:+ $variant}"
+    else
+        report FAIL "the login screen and the desktop use different keyboards, run: ./$SELF --greeter"
+    fi
+}
+
+# Only reads. FAIL is for what breaks the desktop, warn for what may be on purpose.
+run_check() {
+    problems=0
+    # shellcheck disable=SC2086
+    check_packages FAIL "desktop packages" $SHELL_PKGS
+    apps="$FONTS $APPS"
+    ! has_backlight || apps="$apps $BACKLIGHT_PKGS"
+    ! has_multilib || apps="$apps $MULTILIB_PKGS"
+    # shellcheck disable=SC2086
+    check_packages warn "apps and fonts" $apps
+    check_flatpaks
+    for unit in $SERVICES; do
+        check_unit "$unit" warn
+    done
+    check_configs
+    check_greeter
+    if [ "$problems" -gt 0 ]; then
+        echo "$problems to fix"
+        exit 1
+    fi
+    echo "Nothing to fix."
+}
+
 run_preview() {
     check_dotfiles
     DRY_RUN=yes
@@ -689,8 +792,9 @@ menu() {
     echo "6) Update configs (keep local settings)"
     echo "7) WhiteSur icon theme only"
     echo "8) Restore a backup"
-    echo "9) Quit"
-    printf "Choose [1-9]: "
+    echo "9) Check this installation"
+    echo "10) Quit"
+    printf "Choose [1-10]: "
     read -r choice
 
     case "$choice" in
@@ -702,7 +806,8 @@ menu() {
         6) run_update ;;
         7) run_theme ;;
         8) run_restore ;;
-        9) echo "Bye"; exit 0 ;;
+        9) run_check; exit 0 ;;
+        10) echo "Bye"; exit 0 ;;
         *) die "invalid choice" ;;
     esac
 }
@@ -721,6 +826,7 @@ Run without arguments to open the interactive menu, or pass one option:
   --theme      Install the WhiteSur icon theme (red) and use it
   --update     Update dotfiles, preserving local customizations and keeping one backup
   --restore    Put back the files saved in one of the ~/.config_backup_* folders
+  --check      Look for missing packages, disabled services and config errors, without changing anything
   --dry-run [--update|--config]
                List the files --update (the default) or --config would add, replace or delete
   -h, --help   Show this help message and exit
@@ -750,6 +856,7 @@ case "${1:-}" in
     --theme) run_theme ;;
     --update) run_update ;;
     --restore) run_restore ;;
+    --check) run_check; exit 0 ;;
     "") menu ;;
     *) die "unknown option '$1'; run './$SELF --help' for usage" ;;
 esac

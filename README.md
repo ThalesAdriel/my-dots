@@ -19,7 +19,7 @@ Run interactively with a menu:
 Or pass an option directly:
 
 ```sh
-./install.sh [--fonts|--apps|--config|--full|--greeter|--theme|--update|--restore|--dry-run|--help]
+./install.sh [--fonts|--apps|--config|--full|--greeter|--theme|--update|--restore|--check|--dry-run|--help]
 ```
 
 | Option | What it does |
@@ -32,6 +32,7 @@ Or pass an option directly:
 | `--theme` | Installs the [WhiteSur](https://github.com/vinceliuice/WhiteSur-icon-theme) icon theme in red, the one I use, and turns it on (`--full` asks if you want it) |
 | `--update` | Updates the dotfiles, keeping your local settings and a backup of the replaced files in `~/.config_backup_update` |
 | `--restore` | Puts back the files saved in one of the backups; what it replaces goes to a new backup |
+| `--check` | Looks for missing packages, disabled services and config errors, and says how to fix them, without changing anything |
 | `--dry-run` | Lists the files `--update` would add, replace or delete, without changing anything (`--dry-run --config` does the same for `--config`) |
 | `-h`, `--help` | Prints usage information |
 

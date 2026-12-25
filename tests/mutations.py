@@ -43,6 +43,7 @@ MUTATIONS = [
     ("keyboard always Brazilian", "install.sh", "    install_config\n    write_keyboard\n    install_greeter", "    install_config\n    install_greeter", "test_install.GreeterKeyboard.test_comes_from_the_system"),
     ("keyboard asked over the one in Settings", "install.sh", '    [ ! -e "$CONFIG_DIR/hypr/hyprland/input.lua" ] || return 0\n', "", "test_install.GreeterKeyboard.test_never_changes_the_one_picked_in_settings"),
     ("typed keyboard not checked", "install.sh", 'if valid_keyboard "$layout" "$variant"', "if true", "test_install.GreeterKeyboard.test_my_answer_wins"),
+    ("--check always passes", "install.sh", '[ "$1" != FAIL ] ||', "true ||", "test_install.Check.test_broken_hyprland_config"),
     ("restore keeps no way back", "install.sh", '--backup --backup-dir="$undo" ', "", "test_install.Restore.test_undoes_an_install_and_can_be_undone"),
     ("restore copies the folder permissions", "install.sh", " --no-implied-dirs", "", "test_install.Restore.test_folder_permissions_stay"),
     ("restore lists the oldest first", "install.sh", "sort -rn | cut", "sort -n | cut", "test_install.Restore.test_restores_the_one_i_picked"),
