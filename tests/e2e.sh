@@ -1,0 +1,70 @@
+#!/bin/bash
+# Runs the real installer, sudo and all, as a normal user. It replaces the login screen, so only in a container.
+set -euo pipefail
+[ "${CI:-}" = true ] || { echo "this changes /etc/greetd; run it in a throwaway container with CI=true"; exit 1; }
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+export XDG_CONFIG_HOME="$HOME/.config"
+XDG_RUNTIME_DIR=$(mktemp -d)
+export XDG_RUNTIME_DIR
+
+is() {
+    [ "$2" = "$3" ] || { printf 'FAIL  %s\n  expected: %s\n  got:      %s\n' "$1" "$2" "$3"; exit 1; }
+    echo "ok    $1"
+}
+
+command_line() {
+    sed -n 's/^command = //p' /etc/greetd/config.toml
+}
+
+greeter_command() {
+    echo "\"env QUICKGREET_KB_LAYOUT=$1 QUICKGREET_KB_VARIANT=$2 Hyprland --config /usr/share/quickgreet/hyprland.lua\""
+}
+
+config_ok() {
+    local out
+    out=$(Hyprland --verify-config --config "$1" 2>&1) || true
+    is "Hyprland accepts $1" "config ok" "$(tail -n 1 <<<"$out" | grep -x 'config ok' || echo "$out")"
+}
+
+mkdir -p "$XDG_CONFIG_HOME/mpv"
+echo mine >"$XDG_CONFIG_HOME/mpv/input.conf"
+echo old >"$XDG_CONFIG_HOME/starship.toml"
+
+echo "== --config"
+echo y | "$repo/install.sh" --config
+is "personal file kept" mine "$(cat "$XDG_CONFIG_HOME/mpv/input.conf")"
+is "replaced file is in the backup" old "$(cat "$HOME"/.config_backup_*/starship.toml)"
+is "greeter keyboard comes from general.lua" "$(greeter_command br abnt2)" "$(command_line)"
+is "greeter files belong to root" "root:root 755" "$(stat -c '%U:%G %a' /usr/share/quickgreet/quickgreet)"
+is "greeter launcher" /usr/share/quickgreet/quickgreet "$(readlink /usr/local/bin/quickgreet)"
+is "greeter cache is private" "greeter 700" "$(stat -c '%U %a' /var/cache/quickgreet)"
+is "greetd is enabled" enabled "$(systemctl is-enabled greetd.service)"
+is "screenshot.sh is executable" 755 "$(stat -c %a "$XDG_CONFIG_HOME/hypr/hyprland/scripts/screenshot.sh")"
+config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+config_ok /usr/share/quickgreet/hyprland.lua
+
+echo "== --update"
+cat >"$XDG_CONFIG_HOME/hypr/hyprland/input.lua" <<'LUA'
+-- qsbar-input: {"kb_layout":"us","kb_variant":"intl","invert_brightness_keys":true}
+hl.config({
+	input = {
+		kb_layout = "us",
+		kb_variant = "intl",
+	},
+})
+LUA
+before=$(sha256sum "$XDG_CONFIG_HOME/hypr/hyprland/input.lua")
+"$repo/install.sh" --update
+is "input.lua kept" "$before" "$(sha256sum "$XDG_CONFIG_HOME/hypr/hyprland/input.lua")"
+is "greeter keyboard comes from input.lua" "$(greeter_command us intl)" "$(command_line)"
+config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+
+echo "== the check above can fail"
+echo 'hl.config({ general = { not_an_option = 1 } })' >"$XDG_RUNTIME_DIR/bad.lua"
+out=$(Hyprland --verify-config --config "$XDG_RUNTIME_DIR/bad.lua" 2>&1) || true
+if grep -qx 'config ok' <<<"$out"; then
+    echo "FAIL  Hyprland accepted a broken config"
+    exit 1
+fi
+echo "ok    a broken config is refused"

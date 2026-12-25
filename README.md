@@ -34,6 +34,19 @@ Or pass an option directly:
 
 > **Tip:** Run `./install.sh` as your normal user (not `root`) — it calls `sudo` only when needed.
 
+### Brightness keys
+
+If your laptop's brightness keys work backwards (mine does), turn on **Settings → Keyboard → Invert brightness keys**.
+
+### Tests
+
+GitHub Actions runs everything on Arch for each push, and pushing a `v*` tag publishes a release if it all passes. To run the tests locally (needs `rsync`, `lua`, `quickshell` and `sway`):
+
+```sh
+python3 -m unittest discover -v -s tests
+python3 tests/mutations.py   # puts each fixed bug back and checks that the tests catch it
+```
+
 OBS: Some of my configs are still messy or broken. I plan to clean and fix them later. I’m publishing this now because a few of my friends showed interest.
 
   ![alt text](screenshots/Screenshot_01.png "Screenshot")

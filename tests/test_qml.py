@@ -1,0 +1,196 @@
+"""Runs the shells' QML in the real Quickshell, offscreen."""
+import json
+import re
+import shutil
+import subprocess
+import time
+import unittest
+from pathlib import Path
+
+from helpers import REPO, Sandbox
+
+# The exit comes from a timer, because Qt.exit() does nothing before the event loop is running.
+LOAD_TEST = """import QtQuick
+import Quickshell
+IMPORTS
+
+ShellRoot {
+    Timer {
+        interval: 100
+        running: true
+        onTriggered: {
+            const files = Quickshell.env("TEST_FILES").split(":");
+            let count = 0;
+            for (const file of files) {
+                const component = Qt.createComponent("root:/" + file, Component.PreferSynchronous);
+                if (component.status === Component.Ready)
+                    count++;
+                else
+                    console.log("BROKEN " + file + " " + component.errorString());
+            }
+            console.log("RESULT " + count);
+            Qt.exit(0);
+        }
+    }
+}
+"""
+
+
+class Qml(Sandbox):
+    def launch(self, shell_qml, **env):
+        self.stub("hyprctl", "echo '[]'\n")
+        try:
+            result = subprocess.run(
+                ["qs", "--no-color", "-p", str(shell_qml)],
+                env=self.env(QT_QUICK_BACKEND="software", **env),
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+            )
+        except subprocess.TimeoutExpired as error:
+            self.fail(f"quickshell did not finish\n{(error.stdout or b'').decode()}")
+        self.assertIn("RESULT ", result.stdout, result.stdout)
+        return result.stdout
+
+
+class BrightnessOption(Qml):
+    def setUp(self):
+        super().setUp()
+        self.input = self.config / "hypr/hyprland/input.lua"
+        self.input.parent.mkdir(parents=True)
+        shutil.copytree(REPO / "hypr/hyprland/scripts", self.input.parent / "scripts")
+
+    def act(self, action):
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml/InputTest.qml", target / "shell.qml")
+        output = self.launch(target / "shell.qml", TEST_ACTION=action, QT_QPA_PLATFORM="offscreen")
+        self.assertIn("RESULT ok", output)
+        return re.search(r"STATE (\w+) (\w+)", output).groups()
+
+    def saved(self):
+        self.assertTrue(self.input.is_file(), "input.lua was not written")
+        return json.loads(re.search(r"^-- qsbar-input: (.*)$", self.input.read_text(), re.M).group(1))
+
+    def key_up(self):
+        self.stub("brightnessctl", f'echo "$3" > "{self.tmp}/asked"\necho "fake,backlight,1,1%,1"\n')
+        self.stub("notify-send", "echo 1\n")
+        self.run_ok([str(self.input.parent / "scripts/brightness.sh"), "--key-up"])
+        return (self.tmp / "asked").read_text().strip()
+
+    def test_toggle_is_saved_and_reaches_the_key(self):
+        self.assertEqual(self.key_up(), "10%+")
+        self.assertEqual(self.act("toggle"), ("false", "true"))
+        self.assertIs(self.saved()["invert_brightness_keys"], True)
+        self.assertEqual(self.key_up(), "10%-")
+        # A new qsbar reads it back, and the same click turns it off.
+        self.assertEqual(self.act("toggle"), ("true", "false"))
+        self.assertIs(self.saved()["invert_brightness_keys"], False)
+        self.assertEqual(self.key_up(), "10%+")
+
+    def test_restore_defaults_turns_it_off(self):
+        self.act("toggle")
+        self.assertEqual(self.act("restore"), ("true", "false"))
+        self.assertIs(self.saved()["invert_brightness_keys"], False)
+
+    def test_old_file_keeps_its_other_values(self):
+        self.input.write_text('-- qsbar-input: {"kb_layout":"us","kb_variant":"","repeat_rate":50}\n')
+        self.assertEqual(self.act("toggle"), ("false", "true"))
+        saved = self.saved()
+        self.assertEqual((saved["kb_layout"], saved["kb_variant"], saved["repeat_rate"]), ("us", "", 50))
+
+    def test_saved_file_is_valid_lua(self):
+        self.act("toggle")
+        self.run_ok(["luac", "-p", str(self.input)])
+
+
+class Wayland(Qml):
+    """Panels and the lock screen need a compositor, so these run inside a headless sway."""
+
+    def setUp(self):
+        super().setUp()
+        config = self.tmp / "sway"
+        config.write_text("xwayland disable\n")
+        log = open(self.tmp / "sway.log", "w")
+        self.addCleanup(log.close)
+        sway = subprocess.Popen(
+            ["sway", "-c", str(config)], stdout=log, stderr=log,
+            env=self.env(WLR_BACKENDS="headless", WLR_RENDERER="pixman", WLR_LIBINPUT_NO_DEVICES="1"),
+        )
+        self.addCleanup(self.stop, sway)
+        deadline = time.monotonic() + 10
+        while not (sockets := [p for p in self.runtime.glob("wayland-*") if p.suffix != ".lock"]):
+            self.assertIsNone(sway.poll(), (self.tmp / "sway.log").read_text())
+            self.assertLess(time.monotonic(), deadline, "sway did not start")
+            time.sleep(0.05)
+        self.wayland = {"QT_QPA_PLATFORM": "wayland", "WAYLAND_DISPLAY": sockets[0].name}
+        self.stub("hyprctl", "echo '[]'\n")
+
+    @staticmethod
+    def stop(process):
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+class EveryFileLoads(Wayland):
+    def check(self, shell):
+        root = REPO / shell
+        files = [str(p.relative_to(root)) for p in sorted(root.rglob("*.qml")) if p.name != "shell.qml"]
+        # Quickshell only registers the folders it finds in static imports.
+        folders = sorted({str(Path(f).parent).replace("/", ".") for f in files})
+        test = LOAD_TEST.replace("IMPORTS", "\n".join(f"import qs.{folder}" for folder in folders))
+        target = self.tmp / shell
+        shutil.copytree(root, target)
+        (target / "shell.qml").write_text(test)
+        output = self.launch(target / "shell.qml", TEST_FILES=":".join(files), **self.wayland)
+        self.assertNotIn("BROKEN", output, output)
+        self.assertIn(f"RESULT {len(files)}\n", output)
+
+    def test_qsbar(self):
+        self.check("qsbar")
+
+    def test_quicklock(self):
+        self.check("quicklock")
+
+    def test_quickgreet(self):
+        self.check("quickgreet")
+
+
+class ShellStarts(Wayland):
+    """Opens each shell as shipped and expects it to load and still be running seconds later."""
+
+    def check(self, shell):
+        shutil.copytree(REPO / shell, self.config / shell)
+        log = self.tmp / "qs.log"
+        with open(log, "w") as out:
+            process = subprocess.Popen(
+                ["qs", "--no-color", "-p", str(self.config / shell / "shell.qml")],
+                env=self.env(QT_QUICK_BACKEND="software", **self.wayland), stdout=out, stderr=out,
+            )
+            try:
+                deadline = time.monotonic() + 20
+                while "Configuration Loaded" not in log.read_text():
+                    self.assertIsNone(process.poll(), log.read_text())
+                    self.assertLess(time.monotonic(), deadline, log.read_text())
+                    time.sleep(0.1)
+                time.sleep(3)
+                self.assertIsNone(process.poll(), log.read_text())
+            finally:
+                self.stop(process)
+        for problem in ("ReferenceError", "TypeError", "SyntaxError", "is not a type"):
+            self.assertNotIn(problem, log.read_text(), log.read_text())
+
+    def test_qsbar(self):
+        self.check("qsbar")
+
+    def test_quicklock(self):
+        self.check("quicklock")
+
+    def test_quickgreet(self):
+        self.check("quickgreet")
+
+
+if __name__ == "__main__":
+    unittest.main()

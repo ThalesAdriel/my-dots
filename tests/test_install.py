@@ -1,0 +1,179 @@
+"""Runs the real install.sh against a throwaway $HOME; only the root-side commands are faked."""
+import re
+import unittest
+
+from helpers import REPO, Sandbox
+
+MINE = "my own content\n"
+
+PERSONAL = [
+    "GIMP/2.10/gimprc",
+    "GIMP/3.0/plug-ins/mine.py",
+    "fish/functions/mine.fish",
+    "fish/conf.d/mine.fish",
+    "hypr/hyprland/input.lua",
+    "hypr/hyprland/mine.lua",
+    "kitty/mine.conf",
+    "mpv/input.conf",
+    "vis/plugins/mine.lua",
+    "wallpapers/mine.jpg",
+    "some-other-app/config",
+]
+
+# Shipped by the repo, but --update has to leave my version alone.
+PRESERVED = [
+    "hypr/hyprland/theme.lua",
+    "hypr/hyprland/monitors.lua",
+    "hypr/hyprland/gaming.lua",
+    "hypr/hyprland/autostart.lua",
+    "hypr/hypridle.conf",
+    "quicklock/quicklock.json",
+    "quickgreet/quickgreet.json",
+    "fish/fish_variables",
+    "xsettingsd/xsettingsd.conf",
+    "starship.toml",
+    "pavucontrol.ini",
+]
+
+STALE = ["qsbar/modules/Old.qml", "quicklock/ui/Old.qml", "quickgreet/ui/Old.qml"]
+
+
+class InstallTest(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.greetd = self.tmp / "greetd.toml"
+        self.stub("sudo", f'[ "$1" = tee ] && exec cat > "{self.greetd}"\nexit 0\n')
+        self.stub("id", 'case "$1" in -u) echo 1000 ;; -un | -gn) echo me ;; esac\n')
+        for name in ("pacman", "install", "Hyprland", "qs"):
+            self.stub(name, "exit 0\n")
+
+    def install(self, mode):
+        return self.run_ok(["sh", str(REPO / "install.sh"), mode], input="y\n")
+
+    def fill(self, paths):
+        for path in paths:
+            self.write(path, MINE)
+
+    def assert_mine(self, paths):
+        for path in paths:
+            with self.subTest(path=path):
+                file = self.config / path
+                self.assertTrue(file.exists(), f"{path} was deleted")
+                self.assertEqual(file.read_text(), MINE, f"{path} was overwritten")
+
+    def backup(self):
+        found = list(self.home.glob(".config_backup_*"))
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+
+class Update(InstallTest):
+    def test_keeps_personal_files(self):
+        self.fill(PERSONAL)
+        self.install("--update")
+        self.assert_mine(PERSONAL)
+
+    def test_keeps_local_configs(self):
+        self.fill(PRESERVED)
+        self.install("--update")
+        self.assert_mine(PRESERVED)
+
+    def test_refreshes_the_rest_and_leaves_no_backup(self):
+        shipped = ["kitty/kitty.conf", "mpv/mpv.conf", "hypr/hyprland/keybinds.lua", "qsbar/shell.qml"]
+        self.fill(shipped)
+        self.install("--update")
+        for path in shipped:
+            self.assertEqual((self.config / path).read_bytes(), (REPO / path).read_bytes(), path)
+        self.assertEqual(list(self.home.glob(".config_backup_*")), [])
+
+    def test_cleans_stale_files_only_in_owned_folders(self):
+        self.fill(STALE)
+        self.install("--update")
+        for path in STALE:
+            self.assertFalse((self.config / path).exists(), path)
+
+    def test_running_twice_changes_nothing(self):
+        def snapshot():
+            return {p: (p.read_bytes(), p.stat().st_mode) for p in self.config.rglob("*") if p.is_file()}
+
+        self.install("--update")
+        first = snapshot()
+        self.install("--update")
+        self.assertEqual(first, snapshot())
+
+
+class Config(InstallTest):
+    def test_empty_home_gets_everything(self):
+        self.install("--config")
+        for path in PRESERVED + ["qsbar/shell.qml", "vis/visrc.lua"]:
+            self.assertTrue((self.config / path).is_file(), f"{path} was not installed")
+            self.assertEqual((self.config / path).read_bytes(), (REPO / path).read_bytes(), path)
+        self.assertEqual(list(self.home.glob(".config_backup_*")), [], "nothing was replaced")
+
+    def test_keeps_personal_files(self):
+        self.fill(PERSONAL)
+        self.install("--config")
+        self.assert_mine(PERSONAL)
+
+    def test_everything_replaced_or_removed_is_in_the_backup(self):
+        touched = PRESERVED + STALE + ["kitty/kitty.conf"]
+        self.fill(touched)
+        self.install("--config")
+        backup = self.backup()
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
+        for path in touched:
+            with self.subTest(path=path):
+                self.assertTrue((backup / path).is_file(), f"{path} is not in the backup")
+                self.assertEqual((backup / path).read_text(), MINE)
+        for path in PRESERVED:
+            self.assertEqual((self.config / path).read_bytes(), (REPO / path).read_bytes(), path)
+
+    def test_only_scripts_are_executable(self):
+        self.install("--config")
+        for path in ("quicklock/quicklock", "quickgreet/quickgreet", "hypr/hyprland/scripts/brightness.sh"):
+            self.assertEqual((self.config / path).stat().st_mode & 0o777, 0o755, path)
+        for path in ("starship.toml", "pavucontrol.ini", "qsbar/shell.qml"):
+            self.assertEqual((self.config / path).stat().st_mode & 0o777, 0o644, path)
+
+    def test_repo_only_folders_stay_out(self):
+        self.install("--config")
+        for name in ("tests", ".github", ".git", "install.sh", "README.md"):
+            self.assertFalse((self.config / name).exists(), name)
+
+
+class GreeterKeyboard(InstallTest):
+    def layout(self):
+        self.install("--config")
+        text = self.greetd.read_text()
+        match = re.search(r"QUICKGREET_KB_LAYOUT=(\S*) QUICKGREET_KB_VARIANT=(\S*) Hyprland ", text)
+        self.assertIsNotNone(match, text)
+        return match.groups()
+
+    def input_lua(self, layout, variant):
+        self.write(
+            "hypr/hyprland/input.lua",
+            f'hl.config({{\n\tinput = {{\n\t\tkb_layout = "{layout}",\n\t\tkb_variant = "{variant}",\n\t}},\n}})\n',
+        )
+
+    def test_defaults_to_general_lua(self):
+        self.assertEqual(self.layout(), ("br", "abnt2"))
+
+    def test_input_lua_wins(self):
+        self.input_lua("de", "neo")
+        self.assertEqual(self.layout(), ("de", "neo"))
+
+    def test_empty_variant_does_not_fall_back_to_abnt2(self):
+        self.input_lua("us", "")
+        self.assertEqual(self.layout(), ("us", ""))
+
+    def test_multiple_layouts(self):
+        self.input_lua("us,br", ",abnt2")
+        self.assertEqual(self.layout(), ("us,br", ",abnt2"))
+
+    def test_input_lua_without_a_layout_is_ignored(self):
+        self.write("hypr/hyprland/input.lua", "hl.config({ input = { sensitivity = 0 } })\n")
+        self.assertEqual(self.layout(), ("br", "abnt2"))
+
+
+if __name__ == "__main__":
+    unittest.main()

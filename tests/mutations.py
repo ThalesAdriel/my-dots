@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Puts each bug back, one at a time, and fails if the tests do not notice.
+
+The same tests have to pass first on an untouched copy, so a broken test cannot count as a catch.
+"""
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+MUTATIONS = [
+    ("--delete in every folder", "install.sh", "set -- -a --info=stats1", "set -- -a --delete --info=stats1", "test_install.Update.test_keeps_personal_files"),
+    ("--delete in every folder on --config", "install.sh", "set -- -a --info=stats1", "set -- -a --delete --info=stats1", "test_install.Config.test_keeps_personal_files"),
+    ("no --delete at all", "install.sh", 'set -- "$@" --delete', ":", "test_install.Update.test_cleans_stale_files_only_in_owned_folders"),
+    ("fish_variables not preserved", "install.sh", "fish/fish_variables\n", "", "test_install.Update.test_keeps_local_configs"),
+    ("--update overwrites starship.toml", "install.sh", "            continue\n        fi\n        rsync", "            :\n        fi\n        rsync", "test_install.Update.test_keeps_local_configs"),
+    ("starship.toml not installed", "install.sh", 'ROOT_CONFIGS="\nstarship.toml\n', 'ROOT_CONFIGS="\n', "test_install.Config.test_empty_home_gets_everything"),
+    ("no backup of root configs", "install.sh", 'set -- "$@" --backup --backup-dir="$backup"\n', ":\n", "test_install.Config.test_everything_replaced_or_removed_is_in_the_backup"),
+    ("tests copied to ~/.config", "install.sh", ".git | tests)", ".git)", "test_install.Config.test_repo_only_folders_stay_out"),
+    ("greeter ignores input.lua", "install.sh", "        echo hypr/hyprland/input.lua", "        echo hypr/hyprland/general.lua", "test_install.GreeterKeyboard.test_input_lua_wins"),
+    ("greeter always reads input.lua", "install.sh", "        echo hypr/hyprland/general.lua", "        echo hypr/hyprland/input.lua", "test_install.GreeterKeyboard.test_defaults_to_general_lua"),
+    ("brightness keys swapped", "hypr/hyprland/keybinds.lua", 'BrightnessUp", script("brightness.sh", "--key-up")', 'BrightnessUp", script("brightness.sh", "--key-down")', "test_keybinds.Keybinds.test_default_direction"),
+    ("inverted option ignored", "hypr/hyprland/scripts/brightness.sh", '"invert_brightness_keys":true', '"nothing":true', "test_keybinds.Keybinds.test_inverted_direction"),
+    ("inverted option always on", "hypr/hyprland/scripts/brightness.sh", '"invert_brightness_keys":true', "", "test_keybinds.Keybinds.test_input_lua_from_before_the_option"),
+    ("option not saved", "qsbar/services/InputConfig.qml", "    onInvertBrightnessKeysChanged: root.scheduleSave()\n", "", "test_qml.BrightnessOption.test_toggle_is_saved_and_reaches_the_key"),
+    ("option not read back", "qsbar/services/InputConfig.qml", 'typeof src.invert_brightness_keys === "boolean" ? src.invert_brightness_keys : d.invert_brightness_keys', "d.invert_brightness_keys", "test_qml.BrightnessOption.test_toggle_is_saved_and_reaches_the_key"),
+    ("toggle does nothing", "qsbar/modules/settings/KeyboardPage.qml", "InputConfig.invertBrightnessKeys = !InputConfig.invertBrightnessKeys", "{}", "test_qml.BrightnessOption.test_toggle_is_saved_and_reaches_the_key"),
+    ("unknown type in a panel", "qsbar/modules/Shelf.qml", "PanelWindow {", "PanelWindoww {", "test_qml.EveryFileLoads.test_qsbar"),
+]
+
+
+def attempt(mutation):
+    name, file, old, new, test = mutation
+    with tempfile.TemporaryDirectory(prefix="my-dots-mutation-") as tmp:
+        copy = Path(tmp) / "repo"
+        shutil.copytree(REPO, copy, ignore=shutil.ignore_patterns(".git", "*.png", "*.jpg", "__pycache__"))
+
+        def run():
+            return subprocess.run([sys.executable, "-m", "unittest", test], cwd=copy / "tests", text=True, capture_output=True, timeout=120)
+
+        clean = run()
+        if clean.returncode != 0:
+            return name, "the test already fails without the bug\n" + clean.stderr
+        target = copy / file
+        text = target.read_text()
+        if old not in text:
+            return name, f"text to replace not found in {file}; update this mutation"
+        target.write_text(text.replace(old, new, 1))
+        broken = run()
+        if broken.returncode == 0:
+            return name, f"{test} still passes with the bug"
+        # An assertion has to catch it, not a crash of the test itself.
+        if not re.search(r"^FAILED \(failures=\d+\)$", broken.stderr, re.M):
+            return name, "the test crashed instead of failing\n" + broken.stderr
+        return name, None
+
+
+with ThreadPoolExecutor(max_workers=4) as pool:
+    results = list(pool.map(attempt, MUTATIONS))
+for name, problem in results:
+    print(f"{'caught' if problem is None else 'MISSED'}  {name}" + (f"\n{problem}" if problem else ""))
+missed = sum(problem is not None for _, problem in results)
+print(f"{len(results) - missed}/{len(results)} caught")
+sys.exit(missed > 0)
