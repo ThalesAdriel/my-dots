@@ -161,7 +161,7 @@ for c in clients:
     # Prefer Hyprland Lua dispatcher (switches workspace and focuses window atomically); fall back to classic Hyprland.
     local res
     res="$(hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })" 2>/dev/null || true)"
-    if printf '%s\n' "$res" | grep -qi '^ok$'; then
+    if grep -qi '^ok$' <<< "$res"; then
         return 0
     fi
 
