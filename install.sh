@@ -271,8 +271,17 @@ update_config() {
     sync_dotfiles update
 }
 
+# input.lua is written by qsbar's Settings and overrides general.lua, same as in hyprland.lua.
+keyboard_config() {
+    if grep -q '^[[:space:]]*kb_layout = "' "$CONFIG_DIR/hypr/hyprland/input.lua" 2>/dev/null; then
+        echo hypr/hyprland/input.lua
+    else
+        echo hypr/hyprland/general.lua
+    fi
+}
+
 hypr_input() {
-    sed -n "s/^[[:space:]]*$1 = \"\([A-Za-z0-9_,-]*\)\",*\$/\1/p" "$CONFIG_DIR/hypr/hyprland/general.lua" 2>/dev/null | head -n 1
+    sed -n "s/^[[:space:]]*$1 = \"\([A-Za-z0-9_,-]*\)\",*\$/\1/p" "$CONFIG_DIR/$(keyboard_config)" 2>/dev/null | head -n 1
 }
 
 install_greeter() {
@@ -302,7 +311,7 @@ install_greeter() {
     [ ! -f "$greetd_config" ] || grep -q quickgreet "$greetd_config" || sudo cp "$greetd_config" "$greetd_config.bak"
     printf '[terminal]\nvt = %s\n\n[default_session]\ncommand = "env QUICKGREET_KB_LAYOUT=%s QUICKGREET_KB_VARIANT=%s Hyprland --config /usr/share/quickgreet/hyprland.lua"\nuser = "greeter"\n' \
         "${vt:-1}" "${layout:-us}" "$(hypr_input kb_variant)" | sudo tee "$greetd_config" >/dev/null
-    echo "  keyboard ${layout:-us}, from hypr/hyprland/general.lua"
+    echo "  keyboard ${layout:-us}, from $(keyboard_config)"
 
     sudo systemctl enable greetd.service || echo "  could not enable greetd.service, disable the display manager it replaces first"
 }
