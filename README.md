@@ -38,7 +38,7 @@ Or pass an option directly:
 
 OBS: Some of my configs are still messy or broken. I plan to clean and fix them later. I’m publishing this now because a few of my friends showed interest.
 
-  ![Terminal, notification, control center, overview, emoji picker, settings and wallpaper change](screenshots/demo.gif "Demo")
+  ![Terminal, file manager, notification, control center, overview, emoji picker, settings and wallpaper change](screenshots/demo.gif "Demo")
 <details>
 <summary>Screenshots</summary>
 
