@@ -61,6 +61,11 @@ fish_syntax() {
     fish --no-execute fish/config.fish
 }
 
+# The dotfiles go to other machines, so nothing may point to my home folder.
+personal_paths() {
+    ! git grep -nIE '/home/[a-z]' -- . ':!tests' ':!.github' | grep -v '/home/user/'
+}
+
 readme_images() {
     local image status=0
     while IFS= read -r image; do
@@ -75,6 +80,7 @@ check "json" json_syntax
 check "toml" toml_syntax
 check "python" python_syntax
 check "fish" fish_syntax
+check "no personal paths" personal_paths
 check "README images" readme_images
 check "workflows" actionlint
 exit "$failed"

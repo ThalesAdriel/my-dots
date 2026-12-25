@@ -13,14 +13,10 @@ if status is-interactive
 end
 
 starship init fish | source
-if test -f ~/.local/state/quickshell/user/generated/terminal/sequences.txt
-    cat ~/.local/state/quickshell/user/generated/terminal/sequences.txt
-end
 
 alias pamcan pacman
 alias ls 'eza --icons'
 alias clear "printf '\033[2J\033[3J\033[1;1H'"
-alias q 'qs -c ii'
     
 
 # function fish_prompt
@@ -28,4 +24,4 @@ alias q 'qs -c ii'
 #   set_color green; echo '> '
 # end
 
-fish_add_path /home/thales/.spicetify
+fish_add_path ~/.spicetify

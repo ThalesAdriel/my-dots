@@ -15,15 +15,7 @@ Singleton {
     property bool loaded: false
     property string lastError: ""
 
-    readonly property var defaultEntries: [
-        {
-            name: "qBittorrent",
-            command: "flatpak run org.qbittorrent.qBittorrent",
-            delay: 4,
-            enabled: true,
-            minimized: false
-        }
-    ]
+    readonly property var defaultEntries: []
 
     function formatDesktopCommand(entry: var): string {
         if (!entry || !entry.command)
