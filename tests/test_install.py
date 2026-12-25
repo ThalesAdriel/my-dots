@@ -1,4 +1,5 @@
 """Runs the real install.sh against a throwaway $HOME; only the root-side commands are faked."""
+import json
 import os
 import re
 import shutil
@@ -48,6 +49,8 @@ class InstallTest(Sandbox):
         self.greetd = self.tmp / "greetd.toml"
         self.stub("sudo", f'[ "$1" = tee ] && exec cat > "{self.greetd}"\nexit 0\n')
         self.stub("id", 'case "$1" in -u) echo 1000 ;; -un | -gn) echo me ;; esac\n')
+        self.vconsole = self.tmp / "vconsole.conf"
+        self.vconsole.write_text("KEYMAP=br-abnt2\n")
         self.greeter = self.tmp / "quickgreet"
         self.greeter.mkdir()
         for name in ("pacman", "install", "Hyprland", "qs"):
@@ -77,7 +80,7 @@ class InstallTest(Sandbox):
 
 
     def env(self, **extra):
-        return super().env(QUICKGREET_DIR=str(self.tmp / "quickgreet"), **extra)
+        return super().env(**{"QUICKGREET_DIR": str(self.tmp / "quickgreet"), "VCONSOLE_CONF": str(self.vconsole), **extra})
 
 
 class Update(InstallTest):
@@ -395,7 +398,7 @@ esac
     def test_another_commit_is_refused(self):
         self.fake_git("0" * 40)
         self.install("--update")
-        result = subprocess.run(["sh", str(REPO / "install.sh"), "--theme"], env=self.env(), capture_output=True, text=True, timeout=60)
+        result = subprocess.run(["sh", str(REPO / "install.sh"), "--theme"], env=self.env(), input="", capture_output=True, text=True, timeout=60)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.tmp / "theme-args").exists(), "the script of an unknown commit ran")
         self.assertIn('"Adwaita"', (self.config / "hypr/hyprland/theme.lua").read_text())
@@ -437,6 +440,7 @@ class GreeterKeyboard(InstallTest):
 
     def test_defaults_to_general_lua(self):
         self.assertEqual(self.layout(), ("br", "abnt2"))
+        self.assertFalse((self.config / "hypr/hyprland/input.lua").exists(), "there was nothing to save")
 
     def test_input_lua_wins(self):
         self.input_lua("de", "neo")
@@ -458,6 +462,74 @@ class GreeterKeyboard(InstallTest):
     def test_input_lua_without_a_layout_is_ignored(self):
         self.write("hypr/hyprland/input.lua", "hl.config({ input = { sensitivity = 0 } })\n")
         self.assertEqual(self.layout(), ("br", "abnt2"))
+
+    def pick(self, vconsole, answer="", option="--config"):
+        """What the login screen and input.lua end up with."""
+        saved = self.config / "hypr/hyprland/input.lua"
+        saved.unlink(missing_ok=True)
+        self.vconsole.write_text(vconsole)
+        questions = {"--config": "y\n", "--full": "y\nn\nn\n"}[option]
+        self.run_ok(["sh", str(REPO / "install.sh"), option], input=questions + answer)
+        login = re.search(r"QUICKGREET_KB_LAYOUT=(\S*) QUICKGREET_KB_VARIANT=(\S*) Hyprland ", self.greetd.read_text()).groups()
+        if not saved.exists():
+            return login, None
+        self.run_ok(["luac", "-p", str(saved)])
+        state = json.loads(re.search(r"^-- qsbar-input: (.*)$", saved.read_text(), re.M).group(1))
+        self.assertEqual(login, (state["kb_layout"], state["kb_variant"]))
+        self.assertIn(f'\tkb_layout = "{login[0]}",\n\t\tkb_variant = "{login[1]}",', saved.read_text())
+        return login, state
+
+    def test_comes_from_the_system(self):
+        for vconsole, expected in (
+            ("KEYMAP=us\n", ("us", "")),
+            ("", ("us", "")),
+            ("KEYMAP=de-latin1-nodeadkeys\n", ("de", "nodeadkeys")),
+            ("KEYMAP=us-acentos\n", ("us", "intl")),
+            ('KEYMAP="fr"\n', ("fr", "")),
+            ("KEYMAP=us\nXKBLAYOUT=pt\n", ("pt", "")),
+            ("KEYMAP=us\nXKBLAYOUT=us,br\nXKBVARIANT=,abnt2\n", ("us,br", ",abnt2")),
+            ("KEYMAP=not-a-keymap\n", ("us", "")),
+        ):
+            with self.subTest(vconsole=vconsole):
+                login, state = self.pick(vconsole, "\n")
+                self.assertEqual(login, expected)
+                self.assertIsNotNone(state)
+
+    def test_brazilian_systems_keep_general_lua(self):
+        for vconsole in ("KEYMAP=br-abnt2\n", "KEYMAP=br-abnt2\nXKBLAYOUT=br\nXKBMODEL=abnt2\n"):
+            self.assertEqual(self.pick(vconsole, "\n"), (("br", "abnt2"), None))
+
+    def test_full_asks_too(self):
+        for name in ("flatpak", "gsettings", "xdg-user-dirs-update", "systemctl"):
+            self.stub(name, "exit 0\n")
+        self.assertEqual(self.pick("KEYMAP=us\n", "de neo\n", "--full")[0], ("de", "neo"))
+
+    def test_my_answer_wins(self):
+        self.stub("xkbcli", 'case "$*" in *nothing*) exit 1 ;; esac\n')
+        for answer, expected in (
+            ("us intl\n", ("us", "intl")),
+            ("de\n", ("de", "")),
+            ("y\n", ("fr", "")),
+            ("nothing\nde neo\n", ("de", "neo")),
+            ("nothing\nnothing\nnothing\nnothing\n", ("fr", "")),
+            ('us";os.exit()\n', ("fr", "")),
+            ("nothing", ("fr", "")),
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.pick("KEYMAP=fr\n", answer)[0], expected)
+
+    def test_never_changes_the_one_picked_in_settings(self):
+        self.vconsole.write_text("KEYMAP=fr\n")
+        self.input_lua("de", "neo")
+        before = (self.config / "hypr/hyprland/input.lua").read_text()
+        self.assertEqual(self.layout(), ("de", "neo"))
+        self.install("--update")
+        self.assertEqual((self.config / "hypr/hyprland/input.lua").read_text(), before)
+
+    def test_update_does_not_ask(self):
+        self.vconsole.write_text("KEYMAP=fr\n")
+        self.assertNotIn("Keyboard for", self.install("--update"))
+        self.assertFalse((self.config / "hypr/hyprland/input.lua").exists())
 
 
 if __name__ == "__main__":

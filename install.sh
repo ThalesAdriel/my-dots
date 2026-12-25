@@ -119,8 +119,11 @@ quickgreet
 "
 
 GREETER_DIR=${QUICKGREET_DIR:-/var/lib/quickgreet}
+VCONSOLE_CONF=${VCONSOLE_CONF:-/etc/vconsole.conf}
 WANT_BLUETOOTH=no
 WANT_THEME=no
+KB_LAYOUT=""
+KB_VARIANT=""
 
 # Pinned to a commit, since its install script runs here.
 THEME_REPO=https://github.com/vinceliuice/WhiteSur-icon-theme
@@ -168,6 +171,79 @@ ask_alternative() {
     case "$reply" in
         [nN] | [nN][oO]) THEME_ALTERNATIVE= ;;
     esac
+}
+
+vconsole() {
+    sed -n "s/^$1=//p" "$VCONSOLE_CONF" 2>/dev/null | tr -d "\"'" | head -n 1
+}
+
+# The keyboard of the console, as "layout variant". Without a KEYMAP the console is us.
+system_keyboard() {
+    keymap=$(vconsole KEYMAP)
+    kb_layout=$(vconsole XKBLAYOUT)
+    kb_model=$(vconsole XKBMODEL)
+    kb_variant=$(vconsole XKBVARIANT)
+    if [ -z "$kb_layout" ]; then
+        # shellcheck disable=SC2046
+        set -- $(awk -v keymap="${keymap:-us}" '$1 == keymap { print $2, $3, $4; exit }' /usr/share/systemd/kbd-model-map 2>/dev/null)
+        kb_layout=${1:-us}
+        kb_model=${2:-}
+        kb_variant=${3:--}
+        [ "$kb_variant" != - ] || kb_variant=""
+    fi
+    # Systemd says abnt2 in the model, Hyprland's config here says it in the variant.
+    if [ "$kb_layout" = br ] && [ "$kb_model" = abnt2 ] && [ -z "$kb_variant" ]; then
+        kb_variant=abnt2
+    fi
+    echo "$kb_layout $kb_variant"
+}
+
+valid_keyboard() {
+    case "$1$2" in
+        *[!A-Za-z0-9_,-]*) return 1 ;;
+    esac
+    ! have xkbcli || xkbcli compile-keymap --layout "$1" --variant "$2" >/dev/null 2>&1
+}
+
+# Only when nothing was picked yet: input.lua is what qsbar's Settings writes.
+ask_keyboard() {
+    [ ! -e "$CONFIG_DIR/hypr/hyprland/input.lua" ] || return 0
+    read -r KB_LAYOUT KB_VARIANT <<EOF
+$(system_keyboard)
+EOF
+    tries=0
+    while [ "$tries" -lt 3 ]; do
+        tries=$((tries + 1))
+        printf 'Keyboard for the desktop and the login screen [%s]: press Enter to accept or type another, like "us intl": ' "$KB_LAYOUT${KB_VARIANT:+ $KB_VARIANT}"
+        read -r layout variant || { echo; return 0; }
+        case "$layout" in
+            "" | [yY] | [yY][eE][sS]) return 0 ;;
+        esac
+        if valid_keyboard "$layout" "$variant"; then
+            KB_LAYOUT=$layout
+            KB_VARIANT=$variant
+            return 0
+        fi
+        echo "  there is no \"$layout${variant:+ $variant}\" keyboard"
+    done
+    echo "  using $KB_LAYOUT${KB_VARIANT:+ $KB_VARIANT}"
+}
+
+# Same format as qsbar, which fills in the rest with the values of general.lua.
+write_keyboard() {
+    [ -n "$KB_LAYOUT" ] || return 0
+    [ "$KB_LAYOUT $KB_VARIANT" != "$(hypr_input kb_layout) $(hypr_input kb_variant)" ] || return 0
+    cat >"$CONFIG_DIR/hypr/hyprland/input.lua" <<EOF
+-- Managed by qsbar Settings -> Input.
+-- qsbar-input: {"kb_layout":"$KB_LAYOUT","kb_variant":"$KB_VARIANT"}
+
+hl.config({
+	input = {
+		kb_layout = "$KB_LAYOUT",
+		kb_variant = "$KB_VARIANT",
+	},
+})
+EOF
 }
 
 check_environment() {
@@ -533,7 +609,9 @@ run_apps() {
 run_config() {
     check_dotfiles
     confirm "This overwrites files in $CONFIG_DIR and installs the login screen. Replaced files are backed up first. Continue?" || die "cancelled"
+    ask_keyboard
     install_config
+    write_keyboard
     install_greeter
 }
 
@@ -550,10 +628,12 @@ run_full() {
     confirm "Full install: overwrites $CONFIG_DIR, installs the login screen and every package listed. Continue?" || die "cancelled"
     ask_bluetooth
     ask_theme
+    ask_keyboard
     install_packages $FONTS $(app_packages)
     have rsync || die "rsync is still not available after package install"
     install_flatpaks
     install_config
+    write_keyboard
     [ "$WANT_THEME" = no ] || install_theme || echo "  going on without it"
     install_greeter
     enable_services
@@ -592,6 +672,9 @@ run_preview() {
     esac
     if [ "$1" = --config ] || [ -d /usr/share/quickgreet ]; then
         echo "  the login screen in /usr/share/quickgreet would be refreshed too"
+    fi
+    if [ "$1" = --config ] && [ ! -e "$CONFIG_DIR/hypr/hyprland/input.lua" ]; then
+        echo "  the keyboard would be asked, and saved in hypr/hyprland/input.lua"
     fi
     echo "Nothing was changed."
 }

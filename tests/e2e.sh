@@ -31,11 +31,13 @@ mkdir -p "$XDG_CONFIG_HOME/mpv"
 echo mine >"$XDG_CONFIG_HOME/mpv/input.conf"
 echo old >"$XDG_CONFIG_HOME/starship.toml"
 
+echo KEYMAP=de-latin1-nodeadkeys | sudo tee /etc/vconsole.conf >/dev/null
+
 echo "== --config"
 echo y | "$repo/install.sh" --config
 is "personal file kept" mine "$(cat "$XDG_CONFIG_HOME/mpv/input.conf")"
 is "replaced file is in the backup" old "$(cat "$HOME"/.config_backup_*/starship.toml)"
-is "greeter keyboard comes from general.lua" "$(greeter_command br abnt2)" "$(command_line)"
+is "greeter keyboard is the one of the system" "$(greeter_command de nodeadkeys)" "$(command_line)"
 is "greeter files belong to root" "root:root 755" "$(stat -c '%U:%G %a' /usr/share/quickgreet/quickgreet)"
 is "greeter launcher" /usr/share/quickgreet/quickgreet "$(readlink /usr/local/bin/quickgreet)"
 is "greeter cache is private" "greeter 700" "$(stat -c '%U %a' /var/cache/quickgreet)"
