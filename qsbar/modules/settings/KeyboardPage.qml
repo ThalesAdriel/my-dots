@@ -31,7 +31,7 @@ Column {
     Column {
         id: keyboardTab
 
-        readonly property string searchTitle: "Keyboard layout variant repeat numlock cleaning lock keylock"
+        readonly property string searchTitle: "Keyboard layout variant repeat numlock invert brightness keys cleaning lock keylock"
         readonly property bool hit: SettingsContext.searching && SettingsContext.anyHit(keyboardTab.children)
 
         width: parent.width
@@ -71,6 +71,12 @@ Column {
                 label: "NumLock on startup"
                 checked: InputConfig.numlockByDefault
                 onToggled: InputConfig.numlockByDefault = !InputConfig.numlockByDefault
+            }
+
+            ToggleRow {
+                label: "Invert brightness keys"
+                checked: InputConfig.invertBrightnessKeys
+                onToggled: InputConfig.invertBrightnessKeys = !InputConfig.invertBrightnessKeys
             }
 
             SliderRow {

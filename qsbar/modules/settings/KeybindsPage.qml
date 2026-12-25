@@ -218,9 +218,9 @@ Column {
         // Media & Audio
         if (/audio_output_switch\.sh/.test(expr))
             return { action: "Switch audio output", category: "Media & Audio" };
-        if (/brightness\.sh",\s*"--inc"/.test(expr))
+        if (/brightness\.sh",\s*"--key-up"/.test(expr))
             return { action: "Increase brightness", category: "Media & Audio" };
-        if (/brightness\.sh",\s*"--dec"/.test(expr))
+        if (/brightness\.sh",\s*"--key-down"/.test(expr))
             return { action: "Decrease brightness", category: "Media & Audio" };
         if (/volume_control\.sh",\s*"--inc"/.test(expr))
             return { action: "Increase volume", category: "Media & Audio" };

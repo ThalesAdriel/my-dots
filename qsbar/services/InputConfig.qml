@@ -15,6 +15,7 @@ Singleton {
         kb_layout: "br",
         kb_variant: "abnt2",
         numlock_by_default: true,
+        invert_brightness_keys: false,
         repeat_delay: 250,
         repeat_rate: 35,
         sensitivity: 0.3,
@@ -32,6 +33,8 @@ Singleton {
     property string kbLayout: root.defaults.kb_layout
     property string kbVariant: root.defaults.kb_variant
     property bool numlockByDefault: root.defaults.numlock_by_default
+    // Read by hypr/hyprland/scripts/brightness.sh on every key press, not by Hyprland.
+    property bool invertBrightnessKeys: root.defaults.invert_brightness_keys
     property int repeatDelay: root.defaults.repeat_delay
     property int repeatRate: root.defaults.repeat_rate
     property real sensitivity: root.defaults.sensitivity
@@ -83,6 +86,7 @@ Singleton {
             kb_layout: root.sanitizeKeymap(root.kbLayout, root.defaults.kb_layout),
             kb_variant: root.sanitizeKeymap(root.kbVariant, ""),
             numlock_by_default: root.numlockByDefault === true,
+            invert_brightness_keys: root.invertBrightnessKeys === true,
             repeat_delay: root.clampInt(root.repeatDelay, 100, 1000, root.defaults.repeat_delay),
             repeat_rate: root.clampInt(root.repeatRate, 10, 100, root.defaults.repeat_rate),
             sensitivity: root.clampReal(root.sensitivity, -1.0, 1.0, root.defaults.sensitivity, 2),
@@ -175,6 +179,7 @@ Singleton {
         root.kbLayout = root.sanitizeKeymap(src.kb_layout, d.kb_layout);
         root.kbVariant = src.kb_variant !== undefined ? root.sanitizeKeymap(src.kb_variant, "") : d.kb_variant;
         root.numlockByDefault = typeof src.numlock_by_default === "boolean" ? src.numlock_by_default : d.numlock_by_default;
+        root.invertBrightnessKeys = typeof src.invert_brightness_keys === "boolean" ? src.invert_brightness_keys : d.invert_brightness_keys;
         root.repeatDelay = root.clampInt(src.repeat_delay, 100, 1000, d.repeat_delay);
         root.repeatRate = root.clampInt(src.repeat_rate, 10, 100, d.repeat_rate);
         root.sensitivity = root.clampReal(src.sensitivity, -1.0, 1.0, d.sensitivity, 2);
@@ -218,6 +223,7 @@ Singleton {
     onKbLayoutChanged: root.scheduleSave()
     onKbVariantChanged: root.scheduleSave()
     onNumlockByDefaultChanged: root.scheduleSave()
+    onInvertBrightnessKeysChanged: root.scheduleSave()
     onRepeatDelayChanged: root.scheduleSave()
     onRepeatRateChanged: root.scheduleSave()
     onSensitivityChanged: root.scheduleSave()
