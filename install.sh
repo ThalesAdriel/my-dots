@@ -219,7 +219,7 @@ sync_dotfiles() {
         [ -d "$dir" ] || continue
         name=$(basename "$dir")
         case "$name" in
-            .git) continue ;;
+            .git | tests) continue ;;
         esac
 
         mkdir -p "$CONFIG_DIR/$name"

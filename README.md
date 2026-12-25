@@ -46,7 +46,6 @@ OBS: Some of my configs are still messy or broken. I plan to clean and fix them 
   ![alt text](screenshots/Screenshot_04.png "Screenshot")
   ![alt text](screenshots/Screenshot_05.png "Screenshot")
   ![alt text](screenshots/Screenshot_06.png "Screenshot")
-  ![alt text](screenshots/Screenshot_07.png "Screenshot")
 
 </details>
 
