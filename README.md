@@ -19,7 +19,7 @@ Run interactively with a menu:
 Or pass an option directly:
 
 ```sh
-./install.sh [--fonts|--apps|--config|--full|--greeter|--update|--dry-run|--help]
+./install.sh [--fonts|--apps|--config|--full|--greeter|--theme|--update|--dry-run|--help]
 ```
 
 | Option | What it does |
@@ -29,6 +29,7 @@ Or pass an option directly:
 | `--config` | Syncs dotfiles into `~/.config` (backing up replaced files to `~/.config_backup_*`) and installs `quickgreet` |
 | `--full` | Full setup: fonts, programs, configs, login screen, services, and post-install fixes |
 | `--greeter` | Installs/updates only the `quickgreet` login screen (`/usr/share/quickgreet`) and enables `greetd` |
+| `--theme` | Installs the [WhiteSur](https://github.com/vinceliuice/WhiteSur-icon-theme) icon theme in red, the one I use, and turns it on (`--full` asks if you want it) |
 | `--update` | Updates the dotfiles, keeping your local settings and a backup of the replaced files in `~/.config_backup_update` |
 | `--dry-run` | Lists the files `--update` would add, replace or delete, without changing anything (`--dry-run --config` does the same for `--config`) |
 | `-h`, `--help` | Prints usage information |

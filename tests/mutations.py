@@ -39,6 +39,8 @@ MUTATIONS = [
     ("layout not sent to the greeter", "qsbar/services/InputConfig.qml", "        greeterFile.setText(", "        String(", "test_qml.GreeterKeyboard.test_layout_picked_in_settings_reaches_the_login_screen"),
     ("greeter ignores the saved layout", "quickgreet/hyprland.lua", "    if saved_layout then", "    if false then", "test_qml.GreeterKeyboard.test_layout_picked_in_settings_reaches_the_login_screen"),
     ("old saved layout survives an install", "install.sh", ' > "$GREETER_DIR/keyboard"', ' > /dev/null', "test_install.GreeterKeyboard.test_a_new_install_replaces_an_old_saved_layout"),
+    ("theme from an unknown commit", "install.sh", ' = "$THEME_COMMIT" ]', ' != "" ]', "test_install.Theme.test_another_commit_is_refused"),
+    ("theme installed but not used", "install.sh", "    use_theme\n", "", "test_install.Theme.test_installs_the_red_variant_and_turns_it_on"),
 ]
 
 

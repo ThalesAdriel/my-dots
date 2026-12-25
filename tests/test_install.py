@@ -274,6 +274,66 @@ class DryRun(InstallTest):
         self.assertEqual(self.tree(), {Path(".config"): None})
 
 
+class Theme(InstallTest):
+    def setUp(self):
+        super().setUp()
+        self.icons = self.home / ".local/share/icons"
+        self.commit = re.search(r"^THEME_COMMIT=(\w+)$", (REPO / "install.sh").read_text(), re.M).group(1)
+        self.fake_git(self.commit)
+        for name in ("gtk-update-icon-cache", "gsettings", "flatpak", "systemctl", "xdg-user-dirs-update"):
+            self.stub(name, f'echo "{name} $*" >> "{self.tmp}/calls"\n')
+
+    def fake_git(self, commit):
+        """`git clone` leaves a theme whose install.sh only writes down how it was called."""
+        self.stub("git", f"""case "$*" in
+*rev-parse*) echo {commit} ;;
+*clone*) for last; do :; done; mkdir -p "$last"; echo 'echo "$*" > "{self.tmp}/theme-args"' > "$last/install.sh" ;;
+esac
+""")
+
+    def test_installs_the_red_variant_and_turns_it_on(self):
+        self.install("--update")
+        before = (self.config / "hypr/hyprland/theme.lua").read_text()
+        self.install("--theme")
+        self.assertEqual((self.tmp / "theme-args").read_text(), f"--dest {self.icons} --theme red\n")
+        after = (self.config / "hypr/hyprland/theme.lua").read_text()
+        self.assertEqual(after, before.replace('icon_theme = "Adwaita"', 'icon_theme = "WhiteSur-red-dark"'))
+        self.assertNotEqual(after, before)
+        self.assertIn('Net/IconThemeName "WhiteSur-red-dark"\n', (self.config / "xsettingsd/xsettingsd.conf").read_text())
+        self.assertIn("icon-theme WhiteSur-red-dark", (self.tmp / "calls").read_text())
+
+    def test_update_keeps_it(self):
+        self.install("--update")
+        self.install("--theme")
+        self.install("--update")
+        self.assertIn('"WhiteSur-red-dark"', (self.config / "hypr/hyprland/theme.lua").read_text())
+
+    def test_another_commit_is_refused(self):
+        self.fake_git("0" * 40)
+        self.install("--update")
+        result = subprocess.run(["sh", str(REPO / "install.sh"), "--theme"], env=self.env(), capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.tmp / "theme-args").exists(), "the script of an unknown commit ran")
+        self.assertIn('"Adwaita"', (self.config / "hypr/hyprland/theme.lua").read_text())
+
+    def full(self, theme):
+        return self.run_ok(["sh", str(REPO / "install.sh"), "--full"], input=f"y\nn\n{theme}\n")
+
+    def test_full_asks_first(self):
+        self.full("n")
+        self.assertFalse((self.tmp / "theme-args").exists())
+        self.full("y")
+        self.assertTrue((self.tmp / "theme-args").exists())
+        self.assertIn('"WhiteSur-red-dark"', (self.config / "hypr/hyprland/theme.lua").read_text())
+
+    def test_full_goes_on_when_the_theme_fails(self):
+        self.fake_git("0" * 40)
+        out = self.full("y")
+        self.assertIn("going on without it", out)
+        self.assertIn("DONE!", out)
+        self.assertTrue(self.greetd.exists())
+
+
 class GreeterKeyboard(InstallTest):
     def layout(self):
         self.install("--config")

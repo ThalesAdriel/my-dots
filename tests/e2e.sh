@@ -62,6 +62,15 @@ is "greeter can read the layout qsbar saves" "$(printf 'layout=us\nvariant=intl'
 is "qsbar can write it without sudo" yes "$([ -w /var/lib/quickgreet/keyboard ] && echo yes)"
 config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
 
+echo "== --theme"
+"$repo/install.sh" --theme
+icons="$HOME/.local/share/icons"
+is "icon theme installed" "Name=WhiteSur-red-dark" "$(grep '^Name=' "$icons/WhiteSur-red-dark/index.theme")"
+is "folder icon is there" yes "$([ -s "$icons/WhiteSur-red-dark/places/scalable/folder.svg" ] && echo yes)"
+is "no broken links in the theme" "" "$(find "$icons/WhiteSur-red-dark" -maxdepth 2 -xtype l)"
+is "theme.lua uses it" 1 "$(grep -c 'icon_theme = "WhiteSur-red-dark"' "$XDG_CONFIG_HOME/hypr/hyprland/theme.lua")"
+config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+
 echo "== the check above can fail"
 echo 'hl.config({ general = { not_an_option = 1 } })' >"$XDG_RUNTIME_DIR/bad.lua"
 out=$(Hyprland --verify-config --config "$XDG_RUNTIME_DIR/bad.lua" 2>&1) || true

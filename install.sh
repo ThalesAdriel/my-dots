@@ -120,6 +120,13 @@ quickgreet
 
 GREETER_DIR=${QUICKGREET_DIR:-/var/lib/quickgreet}
 WANT_BLUETOOTH=no
+WANT_THEME=no
+
+# Pinned to a commit, since its install script runs here.
+THEME_REPO=https://github.com/vinceliuice/WhiteSur-icon-theme
+THEME_TAG=2026-09-10
+THEME_COMMIT=73d8040da51a9ed74e47c7366e7e9ff437601a5c
+THEME_NAME=WhiteSur-red-dark
 DRY_RUN=no
 
 die() {
@@ -143,6 +150,12 @@ confirm() {
 ask_bluetooth() {
     if confirm "Install bluetooth support and enable its service?"; then
         WANT_BLUETOOTH=yes
+    fi
+}
+
+ask_theme() {
+    if confirm "Install the WhiteSur icon theme (red) and use it?"; then
+        WANT_THEME=yes
     fi
 }
 
@@ -378,6 +391,39 @@ install_greeter() {
     sudo systemctl enable greetd.service || echo "  could not enable greetd.service, disable the display manager it replaces first"
 }
 
+# Into ~/.local/share/icons. Returns 1 on failure, so --full can go on without the theme.
+install_theme() {
+    echo "==> Installing the WhiteSur icon theme"
+    have git || { echo "  git is not installed, skipping"; return 1; }
+    have gtk-update-icon-cache || install_packages gtk-update-icon-cache || return 1
+
+    theme_dir=$(mktemp -d)
+    if git -c advice.detachedHead=false clone -q --depth 1 --branch "$THEME_TAG" "$THEME_REPO" "$theme_dir/src" &&
+        [ "$(git -C "$theme_dir/src" rev-parse HEAD)" = "$THEME_COMMIT" ] &&
+        bash "$theme_dir/src/install.sh" --dest "${XDG_DATA_HOME:-$HOME/.local/share}/icons" --theme red >/dev/null; then
+        rm -rf "$theme_dir"
+    else
+        rm -rf "$theme_dir"
+        echo "  could not install $THEME_NAME" >&2
+        return 1
+    fi
+    use_theme
+}
+
+# theme.lua is what qsbar's Settings and Hyprland read, xsettingsd.conf is for X11 apps.
+use_theme() {
+    for file in hypr/hyprland/theme.lua xsettingsd/xsettingsd.conf; do
+        [ ! -f "$CONFIG_DIR/$file" ] || sed -i --follow-symlinks \
+            -e "s/^\([[:space:]]*icon_theme = \)\"[^\"]*\"/\1\"$THEME_NAME\"/" \
+            -e "s/^\(Net\/IconThemeName \)\"[^\"]*\"/\1\"$THEME_NAME\"/" \
+            "$CONFIG_DIR/$file"
+    done
+    if have gsettings; then
+        gsettings set org.gnome.desktop.interface icon-theme "$THEME_NAME" || true
+    fi
+    echo "  using $THEME_NAME"
+}
+
 enable_unit() {
     if systemctl cat "$1" >/dev/null 2>&1; then
         sudo systemctl enable --now "$1" || echo "  could not enable $1"
@@ -444,10 +490,12 @@ run_full() {
     check_dotfiles_dir
     confirm "Full install: overwrites $CONFIG_DIR, installs the login screen and every package listed. Continue?" || die "cancelled"
     ask_bluetooth
+    ask_theme
     install_packages $FONTS $(app_packages)
     have rsync || die "rsync is still not available after package install"
     install_flatpaks
     install_config
+    [ "$WANT_THEME" = no ] || install_theme || echo "  going on without it"
     install_greeter
     enable_services
     post_fixes
@@ -483,8 +531,9 @@ menu() {
     echo "4) Full install (config + fonts + programs)"
     echo "5) Login screen only"
     echo "6) Update configs (keep local settings)"
-    echo "7) Quit"
-    printf "Choose [1-7]: "
+    echo "7) WhiteSur icon theme only"
+    echo "8) Quit"
+    printf "Choose [1-8]: "
     read -r choice
 
     case "$choice" in
@@ -494,7 +543,8 @@ menu() {
         4) run_full ;;
         5) run_greeter ;;
         6) run_update ;;
-        7) echo "Bye"; exit 0 ;;
+        7) install_theme ;;
+        8) echo "Bye"; exit 0 ;;
         *) die "invalid choice" ;;
     esac
 }
@@ -510,6 +560,7 @@ Run without arguments to open the interactive menu, or pass one option:
   --config     Sync dotfiles into \$XDG_CONFIG_HOME (backing up replaced files) and install quickgreet
   --full       Full install (fonts, programs, configs, login screen, services, and post-install fixes)
   --greeter    Install/update only the quickgreet login screen and enable greetd
+  --theme      Install the WhiteSur icon theme (red) and use it
   --update     Update dotfiles, preserving local customizations and keeping one backup
   --dry-run [--update|--config]
                List the files --update (the default) or --config would add, replace or delete
@@ -537,6 +588,7 @@ case "${1:-}" in
     --config) run_config ;;
     --full) run_full ;;
     --greeter) run_greeter ;;
+    --theme) install_theme ;;
     --update) run_update ;;
     "") menu ;;
     *) die "unknown option '$1'; run './$SELF --help' for usage" ;;
