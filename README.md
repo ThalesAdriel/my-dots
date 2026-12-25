@@ -37,16 +37,16 @@ Or pass an option directly:
 
 OBS: Some of my configs are still messy or broken. I plan to clean and fix them later. I’m publishing this now because a few of my friends showed interest.
 
-  ![alt text](screenshots/Screenshot_01.png "Screenshot")
+  ![Terminal, notification, control center, overview, emoji picker, settings and wallpaper change](screenshots/demo.gif "Demo")
 <details>
 <summary>Screenshots</summary>
 
-  ![alt text](screenshots/Screenshot_01.png "Screenshot")
-  ![alt text](screenshots/Screenshot_02.png "Screenshot")
-  ![alt text](screenshots/Screenshot_03.png "Screenshot")
-  ![alt text](screenshots/Screenshot_04.png "Screenshot")
-  ![alt text](screenshots/Screenshot_05.png "Screenshot")
-  ![alt text](screenshots/Screenshot_06.png "Screenshot")
+  ![alt text](screenshots/Screenshot_01.jpg "Screenshot")
+  ![alt text](screenshots/Screenshot_02.jpg "Screenshot")
+  ![alt text](screenshots/Screenshot_03.jpg "Screenshot")
+  ![alt text](screenshots/Screenshot_04.jpg "Screenshot")
+  ![alt text](screenshots/Screenshot_05.jpg "Screenshot")
+  ![alt text](screenshots/Screenshot_06.jpg "Screenshot")
 
 </details>
 
