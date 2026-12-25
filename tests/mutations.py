@@ -21,7 +21,7 @@ MUTATIONS = [
     ("--update overwrites starship.toml", "install.sh", "            continue\n        fi\n        label=", "            :\n        fi\n        label=", "test_install.Update.test_keeps_local_configs"),
     ("starship.toml not installed", "install.sh", 'ROOT_CONFIGS="\nstarship.toml\n', 'ROOT_CONFIGS="\n', "test_install.Config.test_empty_home_gets_everything"),
     ("no backup of root configs", "install.sh", '--chmod=F644 --backup --backup-dir="$backup"', "--chmod=F644", "test_install.Config.test_everything_replaced_or_removed_is_in_the_backup"),
-    ("tests copied to ~/.config", "install.sh", ".git | tests)", ".git)", "test_install.Config.test_repo_only_folders_stay_out"),
+    ("tests copied to ~/.config", "install.sh", ".git | tests |", ".git |", "test_install.Config.test_repo_only_folders_stay_out"),
     ("greeter ignores input.lua", "install.sh", "        echo hypr/hyprland/input.lua", "        echo hypr/hyprland/general.lua", "test_install.GreeterKeyboard.test_input_lua_wins"),
     ("greeter always reads input.lua", "install.sh", "        echo hypr/hyprland/general.lua", "        echo hypr/hyprland/input.lua", "test_install.GreeterKeyboard.test_defaults_to_general_lua"),
     ("brightness keys swapped", "hypr/hyprland/keybinds.lua", 'BrightnessUp", script("brightness.sh", "--key-up")', 'BrightnessUp", script("brightness.sh", "--key-down")', "test_keybinds.Keybinds.test_default_direction"),

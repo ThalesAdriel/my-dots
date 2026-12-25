@@ -189,7 +189,7 @@ class Config(InstallTest):
 
     def test_repo_only_folders_stay_out(self):
         self.install("--config")
-        for name in ("tests", ".github", ".git", "install.sh", "README.md"):
+        for name in ("tests", "screenshots", ".github", ".git", "install.sh", "README.md"):
             self.assertFalse((self.config / name).exists(), name)
 
 

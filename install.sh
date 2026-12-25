@@ -244,7 +244,7 @@ sync_dotfiles() {
         [ -d "$dir" ] || continue
         name=$(basename "$dir")
         case "$name" in
-            .git | tests) continue ;;
+            .git | tests | screenshots) continue ;;
         esac
 
         [ "$DRY_RUN" = yes ] || mkdir -p "$CONFIG_DIR/$name"
