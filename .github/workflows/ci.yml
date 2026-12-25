@@ -93,9 +93,27 @@ jobs:
           chown -R tester: /home/tester/my-dots
           sudo -u tester -H env CI=true /home/tester/my-dots/tests/upgrade.sh
 
+  login:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 20
+    steps:
+      - run: pacman -Syu --noconfirm --needed git quickshell greetd sway foot wtype ttf-jetbrains-mono-nerd
+      # sway ships with cap_sys_nice, which the container refuses to grant.
+      - run: setcap -r /usr/bin/sway
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Type passwords at the lock and login screens
+        run: |
+          useradd -m tester
+          echo tester:right-password | chpasswd
+          echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester
+          cp -a "$GITHUB_WORKSPACE" /home/tester/my-dots
+          chown -R tester: /home/tester/my-dots
+          sudo -u tester -H env CI=true /home/tester/my-dots/tests/login.sh right-password
+
   release:
     if: github.ref_type == 'tag'
-    needs: [lint, packages, test, install, upgrade]
+    needs: [lint, packages, test, install, upgrade, login]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
