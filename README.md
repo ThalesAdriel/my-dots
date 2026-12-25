@@ -29,7 +29,7 @@ Or pass an option directly:
 | `--config` | Syncs dotfiles into `~/.config` (backing up replaced files to `~/.config_backup_*`) and installs `quickgreet` |
 | `--full` | Full setup: fonts, programs, configs, login screen, services, and post-install fixes |
 | `--greeter` | Installs/updates only the `quickgreet` login screen (`/usr/share/quickgreet`) and enables `greetd` |
-| `--update` | Updates dotfiles cleanly without creating backup folders, preserving local customizations (`theme.lua`, `monitors.lua`, `gaming.lua`, `autostart.lua`, `hypridle.conf`, `quicklock.json`, `quickgreet.json`) and refreshing `quickgreet` if installed |
+| `--update` | Updates dotfiles cleanly without creating backup folders, preserving local customizations (`theme.lua`, `monitors.lua`, `gaming.lua`, `autostart.lua`, `input.lua`, `hypridle.conf`, `quicklock.json`, `quickgreet.json`, `fish_variables`, `xsettingsd.conf`) and any extra files you added outside `qsbar`, `quicklock` and `quickgreet`, and refreshing `quickgreet` if installed |
 | `-h`, `--help` | Prints usage information |
 
 > **Tip:** Run `./install.sh` as your normal user (not `root`) — it calls `sudo` only when needed.

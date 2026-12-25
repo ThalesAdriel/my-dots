@@ -91,9 +91,20 @@ hypr/hyprland/theme.lua
 hypr/hyprland/monitors.lua
 hypr/hyprland/gaming.lua
 hypr/hyprland/autostart.lua
+hypr/hyprland/input.lua
 hypr/hypridle.conf
 quicklock/quicklock.json
 quickgreet/quickgreet.json
+fish/fish_variables
+xsettingsd/xsettingsd.conf
+"
+
+# Folders that belong entirely to this repo. Only these are synced with --delete; the others
+# also hold personal files (GIMP plug-ins, fish functions, wallpapers) that must stay.
+OWNED_DIRS="
+qsbar
+quicklock
+quickgreet
 "
 
 WANT_BLUETOOTH=no
@@ -180,8 +191,8 @@ mark_executables() {
         done
 }
 
-# Sync each top-level folder individually with --delete so removed repo files are cleaned up
-# without ever touching unrelated folders in $CONFIG_DIR.
+# Sync each top-level folder individually, so unrelated folders in $CONFIG_DIR are never touched.
+# Files removed from the repo are only cleaned up inside OWNED_DIRS.
 # Mode: "install" (backs up replaced files) or "update" (no backup clutter, preserves LOCAL_CONFIGS).
 sync_dotfiles() {
     mode=$1
@@ -206,13 +217,17 @@ sync_dotfiles() {
 
         mkdir -p "$CONFIG_DIR/$name"
 
-        set -- -a --delete --info=stats1 \
+        set -- -a --info=stats1 \
             --chmod=D755,F644 \
             --exclude=".git/" \
             --exclude=".gitignore" \
             --exclude="README*" \
             --exclude="LICENSE*" \
             --exclude="$SELF"
+
+        for owned in $OWNED_DIRS; do
+            [ "$name" != "$owned" ] || set -- "$@" --delete
+        done
 
         if [ "$mode" = install ]; then
             mkdir -p "$backup/$name"
