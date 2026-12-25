@@ -76,9 +76,26 @@ jobs:
           chown -R tester: /home/tester/my-dots
           sudo -u tester -H env CI=true /home/tester/my-dots/tests/e2e.sh
 
+  upgrade:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 20
+    steps:
+      - run: pacman -Syu --noconfirm --needed git rsync hyprland quickshell greetd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Update from the last version as a normal user
+        run: |
+          useradd -m tester
+          echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester
+          cp -a "$GITHUB_WORKSPACE" /home/tester/my-dots
+          chown -R tester: /home/tester/my-dots
+          sudo -u tester -H env CI=true /home/tester/my-dots/tests/upgrade.sh
+
   release:
     if: github.ref_type == 'tag'
-    needs: [lint, packages, test, install]
+    needs: [lint, packages, test, install, upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
