@@ -10,6 +10,13 @@
 
 ### Usage
 
+Download it:
+
+```sh
+git clone https://github.com/ThalesAdriel/my-dots
+cd my-dots
+```
+
 Run interactively with a menu:
 
 ```sh
