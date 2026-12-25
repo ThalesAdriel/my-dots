@@ -54,7 +54,6 @@ nwg-look
 rsync
 satty
 starship
-steam
 vis
 vis-lexers
 xdg-desktop-portal-gtk
@@ -63,6 +62,11 @@ xdg-terminal-exec
 xdg-user-dirs
 xdg-utils
 xsettingsd
+"
+
+# These only exist in the multilib repository, which a stock Arch leaves disabled.
+MULTILIB_PKGS="
+steam
 "
 
 # Installed from Flathub instead of pacman (autostart.lua runs the recorder through flatpak).
@@ -168,7 +172,17 @@ app_packages() {
     if has_backlight; then
         packages="$packages $BACKLIGHT_PKGS"
     fi
+    if has_multilib; then
+        packages="$packages $MULTILIB_PKGS"
+    else
+        # On stderr, because the caller reads the package list from stdout.
+        echo "  multilib is disabled in /etc/pacman.conf, skipping:" $MULTILIB_PKGS >&2
+    fi
     echo "$packages"
+}
+
+has_multilib() {
+    pacman-conf --repo-list 2>/dev/null | grep -x multilib >/dev/null
 }
 
 has_backlight() {

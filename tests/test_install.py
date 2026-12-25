@@ -48,7 +48,10 @@ class InstallTest(Sandbox):
             self.stub(name, "exit 0\n")
 
     def install(self, mode):
-        return self.run_ok(["sh", str(REPO / "install.sh"), mode], input="y\n")
+        return self.run_all(mode).stdout
+
+    def run_all(self, *args):
+        return self.run_ok_full(["sh", str(REPO / "install.sh"), *args], input="y\ny\n")
 
     def fill(self, paths):
         for path in paths:
@@ -139,6 +142,28 @@ class Config(InstallTest):
         self.install("--config")
         for name in ("tests", ".github", ".git", "install.sh", "README.md"):
             self.assertFalse((self.config / name).exists(), name)
+
+
+class Packages(InstallTest):
+    def asked(self, repositories):
+        self.stub("sudo", f'[ "$1" = pacman ] && echo "$@" >> "{self.tmp}/asked"\nexit 0\n')
+        self.stub("pacman-conf", f"printf '%s\\n' {repositories}\n")
+        for name in ("flatpak", "gsettings", "xdg-user-dirs-update", "systemctl"):
+            self.stub(name, "exit 0\n")
+        result = self.run_all("--apps")
+        return (self.tmp / "asked").read_text().split(), result.stderr
+
+    def test_steam_is_skipped_without_multilib(self):
+        packages, warning = self.asked("core extra")
+        self.assertNotIn("steam", packages)
+        self.assertIn("hyprland", packages)
+        self.assertIn("multilib is disabled", warning)
+        self.assertNotIn("multilib", packages, "the warning leaked into the package list")
+
+    def test_steam_is_installed_with_multilib(self):
+        packages, warning = self.asked("core extra multilib")
+        self.assertIn("steam", packages)
+        self.assertEqual(warning, "")
 
 
 class GreeterKeyboard(InstallTest):

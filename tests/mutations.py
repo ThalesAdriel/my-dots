@@ -31,6 +31,7 @@ MUTATIONS = [
     ("option not read back", "qsbar/services/InputConfig.qml", 'typeof src.invert_brightness_keys === "boolean" ? src.invert_brightness_keys : d.invert_brightness_keys', "d.invert_brightness_keys", "test_qml.BrightnessOption.test_toggle_is_saved_and_reaches_the_key"),
     ("toggle does nothing", "qsbar/modules/settings/KeyboardPage.qml", "InputConfig.invertBrightnessKeys = !InputConfig.invertBrightnessKeys", "{}", "test_qml.BrightnessOption.test_toggle_is_saved_and_reaches_the_key"),
     ("unknown type in a panel", "qsbar/modules/Shelf.qml", "PanelWindow {", "PanelWindoww {", "test_qml.EveryFileLoads.test_qsbar"),
+    ("steam requested without multilib", "install.sh", "    if has_multilib; then", "    if true; then", "test_install.Packages.test_steam_is_skipped_without_multilib"),
 ]
 
 

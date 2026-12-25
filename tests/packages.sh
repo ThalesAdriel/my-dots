@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 # Only the lists at the top of the installer.
 eval "$(sed -n '/^FONTS="/,/^SERVICES="/p' install.sh | sed '$d')"
 
-packages=($FONTS $SHELL_PKGS $APPS $BLUETOOTH_PKGS $BACKLIGHT_PKGS)
+packages=($FONTS $SHELL_PKGS $APPS $BLUETOOTH_PKGS $BACKLIGHT_PKGS $MULTILIB_PKGS)
 [ "${#packages[@]}" -gt 40 ] || { echo "only ${#packages[@]} packages found in install.sh"; exit 1; }
 
 # Resolves the whole install in one transaction, conflicts included, without downloading it.

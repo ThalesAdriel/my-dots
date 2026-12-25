@@ -47,7 +47,10 @@ class Sandbox(unittest.TestCase):
         return path
 
     def run_ok(self, args, **kwargs):
+        return self.run_ok_full(args, **kwargs).stdout
+
+    def run_ok_full(self, args, **kwargs):
         kwargs.setdefault("env", self.env())
         result = subprocess.run(args, text=True, capture_output=True, timeout=60, **kwargs)
         self.assertEqual(result.returncode, 0, f"{args}\n{result.stdout}\n{result.stderr}")
-        return result.stdout
+        return result
