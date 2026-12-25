@@ -193,6 +193,81 @@ class Config(InstallTest):
             self.assertFalse((self.config / name).exists(), name)
 
 
+class Restore(InstallTest):
+    def restore(self, answer="1\n"):
+        return self.run_ok(["sh", str(REPO / "install.sh"), "--restore"], input=answer)
+
+    def refused(self, answer):
+        result = subprocess.run(["sh", str(REPO / "install.sh"), "--restore"], env=self.env(), input=answer, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(result.returncode, 0)
+        return result.stderr
+
+    def files(self, root):
+        return {str(p.relative_to(root)): (p.read_bytes(), p.stat().st_mode) for p in root.rglob("*") if p.is_file()}
+
+    def check_it_undoes(self, mode):
+        mine = PERSONAL + PRESERVED + STALE + ["kitty/kitty.conf", "hypr/hyprland/scripts/brightness.sh"]
+        self.fill(mine)
+        (self.config / "hypr/hyprland/scripts/brightness.sh").chmod(0o755)
+        before = self.files(self.config)
+        self.install(mode)
+        installed = self.files(self.config)
+        self.assertNotEqual({p: installed.get(p) for p in before}, before)
+        self.restore()
+        after = self.files(self.config)
+        self.assertEqual({p: after[p] for p in before}, before)
+        self.assertEqual({p: after[p] for p in installed.keys() - before.keys()}, {p: installed[p] for p in installed.keys() - before.keys()})
+        return before, installed
+
+    def test_undoes_an_update(self):
+        self.check_it_undoes("--update")
+
+    def test_undoes_an_install_and_can_be_undone(self):
+        _, installed = self.check_it_undoes("--config")
+        self.restore()
+        after = self.files(self.config)
+        self.assertEqual({p: after[p] for p in installed}, installed)
+
+    def test_folder_permissions_stay(self):
+        self.fill(["kitty/kitty.conf"])
+        folders = [self.config, self.config / "kitty"]
+        for folder in folders:
+            folder.chmod(0o750)
+        self.install("--update")
+        before = [f.stat().st_mode for f in folders]
+        backup = self.backup()
+        (backup / "kitty").chmod(0o700)
+        self.restore()
+        self.assertEqual([f.stat().st_mode for f in folders], before)
+
+    def test_restores_the_one_i_picked(self):
+        for name, age in ((".config_backup_20260101_000000", 300), (".config_backup_update", 100), (".config_backup_20260201_000000", 200)):
+            file = self.home / name / "kitty/my kitty.conf"
+            file.parent.mkdir(parents=True)
+            file.write_text(name)
+            os.utime(self.home / name, (1_700_000_000 - age,) * 2)
+        out = self.restore("2\n")
+        self.assertEqual(re.findall(r"^\d\) .*  (\S+)  \(1 files\)$", out, re.M), [".config_backup_update", ".config_backup_20260201_000000", ".config_backup_20260101_000000"])
+        self.assertEqual((self.config / "kitty/my kitty.conf").read_text(), ".config_backup_20260201_000000")
+
+    def test_nothing_changes_without_a_valid_answer(self):
+        self.fill(["kitty/kitty.conf"])
+        self.assertIn("no backup", self.refused("1\n"))
+        self.install("--update")
+        before = self.files(self.home)
+        for answer in ("", "\n", "0\n", "2\n", "-1\n", "x\n", "1 1\n"):
+            with self.subTest(answer=answer):
+                self.refused(answer)
+                self.assertEqual(self.files(self.home), before)
+
+    def test_restoring_twice_leaves_no_empty_backup(self):
+        self.fill(["kitty/kitty.conf"])
+        self.install("--update")
+        shutil.copy(self.home / ".config_backup_update/kitty/kitty.conf", self.config / "kitty/kitty.conf")
+        self.restore()
+        self.assertEqual(self.backup().name, ".config_backup_update")
+
+
 class Packages(InstallTest):
     def asked(self, repositories):
         self.stub("sudo", f'[ "$1" = pacman ] && echo "$@" >> "{self.tmp}/asked"\nexit 0\n')

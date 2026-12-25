@@ -40,6 +40,9 @@ MUTATIONS = [
     ("greeter ignores the saved layout", "quickgreet/hyprland.lua", "    if saved_layout then", "    if false then", "test_qml.GreeterKeyboard.test_layout_picked_in_settings_reaches_the_login_screen"),
     ("old saved layout survives an install", "install.sh", ' > "$GREETER_DIR/keyboard"', ' > /dev/null', "test_install.GreeterKeyboard.test_a_new_install_replaces_an_old_saved_layout"),
     ("theme from an unknown commit", "install.sh", ' = "$THEME_COMMIT" ]', ' != "" ]', "test_install.Theme.test_another_commit_is_refused"),
+    ("restore keeps no way back", "install.sh", '--backup --backup-dir="$undo" ', "", "test_install.Restore.test_undoes_an_install_and_can_be_undone"),
+    ("restore copies the folder permissions", "install.sh", " --no-implied-dirs", "", "test_install.Restore.test_folder_permissions_stay"),
+    ("restore lists the oldest first", "install.sh", "sort -rn | cut", "sort -n | cut", "test_install.Restore.test_restores_the_one_i_picked"),
     ("alternative icons are not the default", "install.sh", "THEME_ALTERNATIVE=--alternative", "THEME_ALTERNATIVE=", "test_install.Theme.test_alternative_icons_unless_i_say_no"),
     ("theme installed but not used", "install.sh", "    use_theme\n", "", "test_install.Theme.test_installs_the_red_variant_and_turns_it_on"),
 ]

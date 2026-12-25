@@ -354,6 +354,54 @@ update_config() {
     sync_dotfiles update
 }
 
+# Newest first. A .partial comes from an --update that stopped halfway.
+list_backups() {
+    find "$HOME" -maxdepth 1 -type d -name '.config_backup_*' -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2-
+}
+
+pick_backup() {
+    backups=$(list_backups)
+    [ -n "$backups" ] || die "no backup in $HOME/.config_backup_*"
+
+    echo "Backups, newest first:"
+    number=0
+    while IFS= read -r dir; do
+        number=$((number + 1))
+        echo "$number) $(date -r "$dir" '+%Y-%m-%d %H:%M')  ${dir##*/}  ($(find "$dir" ! -type d | wc -l) files)"
+    done <<EOF
+$backups
+EOF
+    printf 'Restore which one? [1-%s, Enter cancels]: ' "$number"
+    read -r choice || echo
+    case "$choice" in
+        "") die "cancelled" ;;
+        0* | *[!0-9]*) die "invalid choice" ;;
+    esac
+    [ "$choice" -le "$number" ] || die "invalid choice"
+    chosen=$(echo "$backups" | sed -n "${choice}p")
+}
+
+# What it replaces goes to a new backup, so a restore can be undone the same way.
+restore_backup() {
+    while undo="$HOME/.config_backup_$(date +%Y%m%d_%H%M%S)" && [ -e "$undo" ]; do
+        sleep 1
+    done
+    mkdir -p "$CONFIG_DIR"
+    mkdir -m 700 "$undo"
+
+    echo "==> Restoring $chosen -> $CONFIG_DIR"
+    # Only the files are listed: with the folders, rsync would also copy the 700 of the backup to $CONFIG_DIR.
+    find "$chosen" ! -type d -printf '%P\0' |
+        rsync -a --checksum --no-implied-dirs --from0 --files-from=- --info=name1 \
+            --backup --backup-dir="$undo" "$chosen/" "$CONFIG_DIR/"
+
+    if rmdir "$undo" 2>/dev/null; then
+        echo "  nothing was replaced, no new backup"
+    else
+        echo "  replaced files saved in $undo"
+    fi
+}
+
 # input.lua is written by qsbar's Settings and overrides general.lua, same as in hyprland.lua.
 keyboard_config() {
     if grep -q '^[[:space:]]*kb_layout = "' "$CONFIG_DIR/hypr/hyprland/input.lua" 2>/dev/null; then
@@ -512,6 +560,15 @@ run_full() {
     post_fixes
 }
 
+run_restore() {
+    have rsync || die "rsync is not installed (run: sudo pacman -S rsync)"
+    pick_backup
+    restore_backup
+    if [ -d /usr/share/quickgreet ] && [ -d "$CONFIG_DIR/quickgreet" ]; then
+        install_greeter
+    fi
+}
+
 run_theme() {
     ask_alternative
     install_theme
@@ -548,8 +605,9 @@ menu() {
     echo "5) Login screen only"
     echo "6) Update configs (keep local settings)"
     echo "7) WhiteSur icon theme only"
-    echo "8) Quit"
-    printf "Choose [1-8]: "
+    echo "8) Restore a backup"
+    echo "9) Quit"
+    printf "Choose [1-9]: "
     read -r choice
 
     case "$choice" in
@@ -560,7 +618,8 @@ menu() {
         5) run_greeter ;;
         6) run_update ;;
         7) run_theme ;;
-        8) echo "Bye"; exit 0 ;;
+        8) run_restore ;;
+        9) echo "Bye"; exit 0 ;;
         *) die "invalid choice" ;;
     esac
 }
@@ -578,6 +637,7 @@ Run without arguments to open the interactive menu, or pass one option:
   --greeter    Install/update only the quickgreet login screen and enable greetd
   --theme      Install the WhiteSur icon theme (red) and use it
   --update     Update dotfiles, preserving local customizations and keeping one backup
+  --restore    Put back the files saved in one of the ~/.config_backup_* folders
   --dry-run [--update|--config]
                List the files --update (the default) or --config would add, replace or delete
   -h, --help   Show this help message and exit
@@ -606,6 +666,7 @@ case "${1:-}" in
     --greeter) run_greeter ;;
     --theme) run_theme ;;
     --update) run_update ;;
+    --restore) run_restore ;;
     "") menu ;;
     *) die "unknown option '$1'; run './$SELF --help' for usage" ;;
 esac
