@@ -43,6 +43,7 @@ fuzzel
 gnome-keyring
 gvfs-mtp
 hypridle
+hyprpicker
 hyprshot
 hyprsunset
 kitty
@@ -97,6 +98,12 @@ quicklock/quicklock.json
 quickgreet/quickgreet.json
 fish/fish_variables
 xsettingsd/xsettingsd.conf
+"
+
+# Config files that live directly in $CONFIG_DIR instead of in a folder. --update keeps existing ones.
+ROOT_CONFIGS="
+starship.toml
+pavucontrol.ini
 "
 
 # Folders that belong entirely to this repo. Only these are synced with --delete; the others
@@ -250,6 +257,16 @@ sync_dotfiles() {
         if [ "$mode" = install ]; then
             rmdir "$backup/$name" 2>/dev/null || true
         fi
+    done
+
+    for file in $ROOT_CONFIGS; do
+        set -- -a --chmod=F644
+        if [ "$mode" = install ]; then
+            set -- "$@" --backup --backup-dir="$backup"
+        elif [ -e "$CONFIG_DIR/$file" ]; then
+            continue
+        fi
+        rsync "$@" "$SCRIPT_DIR/$file" "$CONFIG_DIR/"
     done
 
     if [ "$mode" = install ]; then
