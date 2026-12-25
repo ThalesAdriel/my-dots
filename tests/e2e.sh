@@ -58,6 +58,8 @@ before=$(sha256sum "$XDG_CONFIG_HOME/hypr/hyprland/input.lua")
 "$repo/install.sh" --update
 is "input.lua kept" "$before" "$(sha256sum "$XDG_CONFIG_HOME/hypr/hyprland/input.lua")"
 is "greeter keyboard comes from input.lua" "$(greeter_command us intl)" "$(command_line)"
+is "greeter can read the layout qsbar saves" "$(printf 'layout=us\nvariant=intl')" "$(sudo -u greeter cat /var/lib/quickgreet/keyboard)"
+is "qsbar can write it without sudo" yes "$([ -w /var/lib/quickgreet/keyboard ] && echo yes)"
 config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
 
 echo "== the check above can fail"

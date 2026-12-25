@@ -36,6 +36,9 @@ MUTATIONS = [
     ("every file counts as replaced", "install.sh", "set -- -a --checksum", "set -- -a --ignore-times", "test_install.Update.test_same_content_with_another_date_is_not_backed_up"),
     ("--dry-run writes files", "install.sh", 'rsync "$@" --dry-run', 'rsync "$@"', "test_install.DryRun.test_update"),
     ("--dry-run hides deletions", "install.sh", "deleting *|", "nothing *|", "test_install.DryRun.test_update"),
+    ("layout not sent to the greeter", "qsbar/services/InputConfig.qml", "        greeterFile.setText(", "        String(", "test_qml.GreeterKeyboard.test_layout_picked_in_settings_reaches_the_login_screen"),
+    ("greeter ignores the saved layout", "quickgreet/hyprland.lua", "    if saved_layout then", "    if false then", "test_qml.GreeterKeyboard.test_layout_picked_in_settings_reaches_the_login_screen"),
+    ("old saved layout survives an install", "install.sh", ' > "$GREETER_DIR/keyboard"', ' > /dev/null', "test_install.GreeterKeyboard.test_a_new_install_replaces_an_old_saved_layout"),
 ]
 
 

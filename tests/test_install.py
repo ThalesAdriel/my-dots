@@ -48,6 +48,8 @@ class InstallTest(Sandbox):
         self.greetd = self.tmp / "greetd.toml"
         self.stub("sudo", f'[ "$1" = tee ] && exec cat > "{self.greetd}"\nexit 0\n')
         self.stub("id", 'case "$1" in -u) echo 1000 ;; -un | -gn) echo me ;; esac\n')
+        self.greeter = self.tmp / "quickgreet"
+        self.greeter.mkdir()
         for name in ("pacman", "install", "Hyprland", "qs"):
             self.stub(name, "exit 0\n")
 
@@ -72,6 +74,10 @@ class InstallTest(Sandbox):
         found = list(self.home.glob(".config_backup_*"))
         self.assertEqual(len(found), 1)
         return found[0]
+
+
+    def env(self, **extra):
+        return super().env(QUICKGREET_DIR=str(self.tmp / "quickgreet"), **extra)
 
 
 class Update(InstallTest):
@@ -274,6 +280,9 @@ class GreeterKeyboard(InstallTest):
         text = self.greetd.read_text()
         match = re.search(r"QUICKGREET_KB_LAYOUT=(\S*) QUICKGREET_KB_VARIANT=(\S*) Hyprland ", text)
         self.assertIsNotNone(match, text)
+        # The saved file wins over the command line, so both have to say the same.
+        used = self.run_ok(["lua", str(REPO / "tests/greeter.lua"), str(REPO / "quickgreet/hyprland.lua")])
+        self.assertEqual(tuple(used.rstrip("\n").split("|")), match.groups())
         return match.groups()
 
     def input_lua(self, layout, variant):
@@ -296,6 +305,11 @@ class GreeterKeyboard(InstallTest):
     def test_multiple_layouts(self):
         self.input_lua("us,br", ",abnt2")
         self.assertEqual(self.layout(), ("us,br", ",abnt2"))
+
+    def test_a_new_install_replaces_an_old_saved_layout(self):
+        (self.greeter / "keyboard").write_text("layout=fr\nvariant=\n")
+        self.input_lua("de", "neo")
+        self.assertEqual(self.layout(), ("de", "neo"))
 
     def test_input_lua_without_a_layout_is_ignored(self):
         self.write("hypr/hyprland/input.lua", "hl.config({ input = { sensitivity = 0 } })\n")

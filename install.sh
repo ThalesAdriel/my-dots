@@ -118,6 +118,7 @@ quicklock
 quickgreet
 "
 
+GREETER_DIR=${QUICKGREET_DIR:-/var/lib/quickgreet}
 WANT_BLUETOOTH=no
 DRY_RUN=no
 
@@ -359,16 +360,19 @@ install_greeter() {
     sudo chmod 755 /usr/share/quickgreet/quickgreet
     sudo ln -sf /usr/share/quickgreet/quickgreet /usr/local/bin/quickgreet
 
-    sudo install -d -m 755 -o "$(id -un)" /var/lib/quickgreet
-    [ -e /var/lib/quickgreet/quickgreet.json ] || install -m 644 "$CONFIG_DIR/quickgreet/quickgreet.json" /var/lib/quickgreet/
+    sudo install -d -m 755 -o "$(id -un)" "$GREETER_DIR"
+    [ -e "$GREETER_DIR/quickgreet.json" ] || install -m 644 "$CONFIG_DIR/quickgreet/quickgreet.json" "$GREETER_DIR/"
     sudo install -d -m 700 -o greeter -g "$(id -gn greeter)" /var/cache/quickgreet
 
     greetd_config=/etc/greetd/config.toml
     vt=$(sed -n 's/^vt *= *//p' "$greetd_config" 2>/dev/null | head -n 1)
     layout=$(hypr_input kb_layout)
+    variant=$(hypr_input kb_variant)
+    # The same file qsbar writes when the layout changes in Settings.
+    printf 'layout=%s\nvariant=%s\n' "${layout:-us}" "$variant" > "$GREETER_DIR/keyboard"
     [ ! -f "$greetd_config" ] || grep -q quickgreet "$greetd_config" || sudo cp "$greetd_config" "$greetd_config.bak"
     printf '[terminal]\nvt = %s\n\n[default_session]\ncommand = "env QUICKGREET_KB_LAYOUT=%s QUICKGREET_KB_VARIANT=%s Hyprland --config /usr/share/quickgreet/hyprland.lua"\nuser = "greeter"\n' \
-        "${vt:-1}" "${layout:-us}" "$(hypr_input kb_variant)" | sudo tee "$greetd_config" >/dev/null
+        "${vt:-1}" "${layout:-us}" "$variant" | sudo tee "$greetd_config" >/dev/null
     echo "  keyboard ${layout:-us}, from $(keyboard_config)"
 
     sudo systemctl enable greetd.service || echo "  could not enable greetd.service, disable the display manager it replaces first"

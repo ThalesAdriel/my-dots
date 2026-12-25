@@ -11,6 +11,9 @@ Singleton {
 
     readonly property string path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/hypr/hyprland/input.lua"
 
+    // Read by quickgreet/hyprland.lua, so the login screen follows the layout picked here.
+    readonly property string greeterPath: (Quickshell.env("QUICKGREET_DIR") || "/var/lib/quickgreet") + "/keyboard"
+
     readonly property var defaults: ({
         kb_layout: "br",
         kb_variant: "abnt2",
@@ -205,6 +208,7 @@ Singleton {
         root.lastError = "";
         root._lastWritten = text;
         file.setText(text);
+        greeterFile.setText("layout=" + state.kb_layout + "\nvariant=" + state.kb_variant + "\n");
 
         const luaBody = root.luaBodyFor(state);
         Quickshell.execDetached(
@@ -240,6 +244,16 @@ Singleton {
 
         interval: 300
         onTriggered: root.persistAndApply()
+    }
+
+    // Without quickgreet installed there is no folder to write to, and nothing to keep in step.
+    FileView {
+        id: greeterFile
+
+        path: root.greeterPath
+        preload: false
+        atomicWrites: false
+        printErrors: false
     }
 
     FileView {

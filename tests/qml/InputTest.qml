@@ -43,6 +43,10 @@ ShellRoot {
                 InputConfig.restoreDefaults();
             else if (Quickshell.env("TEST_ACTION") === "toggle")
                 row.toggled();
+            if (Quickshell.env("TEST_ACTION") === "layout") {
+                InputConfig.kbLayout = "de";
+                InputConfig.kbVariant = "neo";
+            }
             console.log("STATE " + before + " " + row.checked);
             done.start();
         }

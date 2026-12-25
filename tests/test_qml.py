@@ -134,6 +134,43 @@ class Wayland(Qml):
             process.wait()
 
 
+class GreeterKeyboard(Qml):
+    def greeter(self, text=None, **env):
+        folder = self.tmp / "greeter"
+        folder.mkdir(exist_ok=True)
+        if text is not None:
+            (folder / "keyboard").write_text(text)
+        out = self.run_ok(
+            ["lua", str(REPO / "tests/greeter.lua"), str(REPO / "quickgreet/hyprland.lua")],
+            env=self.env(QUICKGREET_DIR=str(folder), QUICKGREET_KB_LAYOUT="br", QUICKGREET_KB_VARIANT="abnt2"),
+        )
+        return out.rstrip("\n")
+
+    def pick(self, folder):
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml/InputTest.qml", target / "shell.qml")
+        (self.config / "hypr/hyprland").mkdir(parents=True, exist_ok=True)
+        return self.launch(target / "shell.qml", TEST_ACTION="layout", QT_QPA_PLATFORM="offscreen", QUICKGREET_DIR=str(folder))
+
+    def test_layout_picked_in_settings_reaches_the_login_screen(self):
+        self.assertEqual(self.greeter(), "br|abnt2")
+        self.pick(self.tmp / "greeter")
+        self.assertEqual(self.greeter(), "de|neo")
+
+    def test_without_quickgreet_the_layout_is_still_saved(self):
+        self.pick("/proc/nowhere")
+        self.assertIn('kb_layout = "de"', (self.config / "hypr/hyprland/input.lua").read_text())
+
+    def test_empty_variant(self):
+        self.assertEqual(self.greeter("layout=us\nvariant=\n"), "us|")
+
+    def test_a_broken_file_falls_back(self):
+        for text in ("", "layout=\nvariant=\n", "layout=us", 'layout=us"; os.exit()\nvariant=\n', "os.exit(1)\n", "x" * 9999):
+            with self.subTest(text=text[:40]):
+                self.assertEqual(self.greeter(text), "br|abnt2")
+
+
 class EveryFileLoads(Wayland):
     def check(self, shell):
         root = REPO / shell
