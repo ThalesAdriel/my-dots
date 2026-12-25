@@ -14,13 +14,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 MUTATIONS = [
-    ("--delete in every folder", "install.sh", "set -- -a --info=stats1", "set -- -a --delete --info=stats1", "test_install.Update.test_keeps_personal_files"),
-    ("--delete in every folder on --config", "install.sh", "set -- -a --info=stats1", "set -- -a --delete --info=stats1", "test_install.Config.test_keeps_personal_files"),
+    ("--delete in every folder", "install.sh", "set -- -a --checksum", "set -- -a --delete --checksum", "test_install.Update.test_keeps_personal_files"),
+    ("--delete in every folder on --config", "install.sh", "set -- -a --checksum", "set -- -a --delete --checksum", "test_install.Config.test_keeps_personal_files"),
     ("no --delete at all", "install.sh", 'set -- "$@" --delete', ":", "test_install.Update.test_cleans_stale_files_only_in_owned_folders"),
     ("fish_variables not preserved", "install.sh", "fish/fish_variables\n", "", "test_install.Update.test_keeps_local_configs"),
-    ("--update overwrites starship.toml", "install.sh", "            continue\n        fi\n        rsync", "            :\n        fi\n        rsync", "test_install.Update.test_keeps_local_configs"),
+    ("--update overwrites starship.toml", "install.sh", "            continue\n        fi\n        rsync -a", "            :\n        fi\n        rsync -a", "test_install.Update.test_keeps_local_configs"),
     ("starship.toml not installed", "install.sh", 'ROOT_CONFIGS="\nstarship.toml\n', 'ROOT_CONFIGS="\n', "test_install.Config.test_empty_home_gets_everything"),
-    ("no backup of root configs", "install.sh", 'set -- "$@" --backup --backup-dir="$backup"\n', ":\n", "test_install.Config.test_everything_replaced_or_removed_is_in_the_backup"),
+    ("no backup of root configs", "install.sh", '--chmod=F644 --backup --backup-dir="$backup"', "--chmod=F644", "test_install.Config.test_everything_replaced_or_removed_is_in_the_backup"),
     ("tests copied to ~/.config", "install.sh", ".git | tests)", ".git)", "test_install.Config.test_repo_only_folders_stay_out"),
     ("greeter ignores input.lua", "install.sh", "        echo hypr/hyprland/input.lua", "        echo hypr/hyprland/general.lua", "test_install.GreeterKeyboard.test_input_lua_wins"),
     ("greeter always reads input.lua", "install.sh", "        echo hypr/hyprland/general.lua", "        echo hypr/hyprland/input.lua", "test_install.GreeterKeyboard.test_defaults_to_general_lua"),
@@ -32,6 +32,8 @@ MUTATIONS = [
     ("toggle does nothing", "qsbar/modules/settings/KeyboardPage.qml", "InputConfig.invertBrightnessKeys = !InputConfig.invertBrightnessKeys", "{}", "test_qml.BrightnessOption.test_toggle_is_saved_and_reaches_the_key"),
     ("unknown type in a panel", "qsbar/modules/Shelf.qml", "PanelWindow {", "PanelWindoww {", "test_qml.EveryFileLoads.test_qsbar"),
     ("steam requested without multilib", "install.sh", "    if has_multilib; then", "    if true; then", "test_install.Packages.test_steam_is_skipped_without_multilib"),
+    ("no backup on --update", "install.sh", '--info=stats1 --backup --backup-dir="$backup/$name"', "--info=stats1", "test_install.Update.test_refreshes_the_rest_and_backs_it_up"),
+    ("every file counts as replaced", "install.sh", "set -- -a --checksum", "set -- -a --ignore-times", "test_install.Update.test_same_content_with_another_date_is_not_backed_up"),
 ]
 
 

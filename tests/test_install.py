@@ -1,5 +1,7 @@
 """Runs the real install.sh against a throwaway $HOME; only the root-side commands are faked."""
+import os
 import re
+import subprocess
 import unittest
 
 from helpers import REPO, Sandbox
@@ -81,13 +83,52 @@ class Update(InstallTest):
         self.install("--update")
         self.assert_mine(PRESERVED)
 
-    def test_refreshes_the_rest_and_leaves_no_backup(self):
+    def test_refreshes_the_rest_and_backs_it_up(self):
         shipped = ["kitty/kitty.conf", "mpv/mpv.conf", "hypr/hyprland/keybinds.lua", "qsbar/shell.qml"]
         self.fill(shipped)
         self.install("--update")
         for path in shipped:
             self.assertEqual((self.config / path).read_bytes(), (REPO / path).read_bytes(), path)
+            copy = self.home / ".config_backup_update" / path
+            self.assertTrue(copy.is_file(), f"{path} is not in the backup")
+            self.assertEqual(copy.read_text(), MINE)
+        self.assertEqual(self.backup().stat().st_mode & 0o777, 0o700)
+
+    def test_only_the_last_backup_is_kept(self):
+        self.fill(["kitty/kitty.conf"])
+        self.install("--update")
+        self.write("mpv/mpv.conf", "second\n")
+        self.install("--update")
+        files = [str(p.relative_to(self.backup())) for p in self.backup().rglob("*") if p.is_file()]
+        self.assertEqual(files, ["mpv/mpv.conf"])
+
+    def test_an_update_that_replaces_nothing_keeps_the_previous_backup(self):
+        self.fill(["kitty/kitty.conf"])
+        self.install("--update")
+        self.install("--update")
+        self.assertEqual((self.backup() / "kitty/kitty.conf").read_text(), MINE)
+
+    def test_same_content_with_another_date_is_not_backed_up(self):
+        self.install("--update")
+        for path in self.config.rglob("*"):
+            os.utime(path, (1, 1))
+        self.install("--update")
         self.assertEqual(list(self.home.glob(".config_backup_*")), [])
+
+    def test_a_failed_update_keeps_both_backups(self):
+        self.fill(["fish/config.fish"])
+        self.install("--update")
+        self.fill(["fish/config.fish", "kitty/kitty.conf"])
+        # Fails halfway, on the kitty folder, after fish was already replaced.
+        self.stub("rsync", 'case "$*" in */kitty/) exit 23 ;; esac\nexec /usr/bin/rsync "$@"\n')
+        result = subprocess.run(["sh", str(REPO / "install.sh"), "--update"], env=self.env(), capture_output=True, timeout=60)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.home / ".config_backup_update/fish/config.fish").read_text(), MINE)
+        self.assertEqual((self.home / ".config_backup_update.partial/fish/config.fish").read_text(), MINE)
+        (self.bin / "rsync").unlink()
+        self.install("--update")
+        for path in ("fish/config.fish", "kitty/kitty.conf"):
+            self.assertEqual((self.backup() / path).read_text(), MINE, path)
 
     def test_cleans_stale_files_only_in_owned_folders(self):
         self.fill(STALE)

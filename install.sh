@@ -214,20 +214,25 @@ mark_executables() {
 
 # Sync each top-level folder individually, so unrelated folders in $CONFIG_DIR are never touched.
 # Files removed from the repo are only cleaned up inside OWNED_DIRS.
-# Mode: "install" (backs up replaced files) or "update" (no backup clutter, preserves LOCAL_CONFIGS).
+# Mode: "install" (a dated backup each time) or "update" (preserves LOCAL_CONFIGS, keeps only the last backup).
+# --checksum, so a fresh clone with new dates does not count every file as replaced.
 sync_dotfiles() {
     mode=$1
     backup=""
 
     if [ "$mode" = install ]; then
         backup="$HOME/.config_backup_$(date +%Y%m%d_%H%M%S)"
-        mkdir -m 700 "$backup"
+        final=$backup
         echo "==> Syncing dotfiles -> $CONFIG_DIR (with backup)"
     else
         echo "==> Updating dotfiles -> $CONFIG_DIR (preserving local customizations)"
+        # Only takes the place of the previous one at the end. A leftover from an interrupted update is reused.
+        final="$HOME/.config_backup_update"
+        backup="$final.partial"
     fi
 
     mkdir -p "$CONFIG_DIR"
+    [ -d "$backup" ] || mkdir -m 700 "$backup"
 
     for dir in "$SCRIPT_DIR"/*/; do
         [ -d "$dir" ] || continue
@@ -238,7 +243,7 @@ sync_dotfiles() {
 
         mkdir -p "$CONFIG_DIR/$name"
 
-        set -- -a --info=stats1 \
+        set -- -a --checksum --info=stats1 --backup --backup-dir="$backup/$name" \
             --chmod=D755,F644 \
             --exclude=".git/" \
             --exclude=".gitignore" \
@@ -250,10 +255,7 @@ sync_dotfiles() {
             [ "$name" != "$owned" ] || set -- "$@" --delete
         done
 
-        if [ "$mode" = install ]; then
-            mkdir -p "$backup/$name"
-            set -- "$@" --backup --backup-dir="$backup/$name"
-        else
+        if [ "$mode" = update ]; then
             for rel in $LOCAL_CONFIGS; do
                 case "$rel" in
                     "$name"/*)
@@ -266,29 +268,26 @@ sync_dotfiles() {
             done
         fi
 
+        mkdir -p "$backup/$name"
         rsync "$@" "$dir" "$CONFIG_DIR/$name/"
-
-        if [ "$mode" = install ]; then
-            rmdir "$backup/$name" 2>/dev/null || true
-        fi
+        rmdir "$backup/$name" 2>/dev/null || true
     done
 
     for file in $ROOT_CONFIGS; do
-        set -- -a --chmod=F644
-        if [ "$mode" = install ]; then
-            set -- "$@" --backup --backup-dir="$backup"
-        elif [ -e "$CONFIG_DIR/$file" ]; then
+        if [ "$mode" = update ] && [ -e "$CONFIG_DIR/$file" ]; then
             continue
         fi
-        rsync "$@" "$SCRIPT_DIR/$file" "$CONFIG_DIR/"
+        rsync -a --checksum --chmod=F644 --backup --backup-dir="$backup" "$SCRIPT_DIR/$file" "$CONFIG_DIR/"
     done
 
-    if [ "$mode" = install ]; then
-        if rmdir "$backup" 2>/dev/null; then
-            echo "  nothing was replaced, no backup kept"
-        else
-            echo "  replaced files saved in $backup"
+    if rmdir "$backup" 2>/dev/null; then
+        echo "  nothing was replaced, no new backup"
+    else
+        if [ "$backup" != "$final" ]; then
+            rm -rf "$final"
+            mv "$backup" "$final"
         fi
+        echo "  replaced files saved in $final"
     fi
 
     mark_executables
@@ -437,7 +436,7 @@ menu() {
     echo "3) Config files only"
     echo "4) Full install (config + fonts + programs)"
     echo "5) Login screen only"
-    echo "6) Update configs (keep local settings, no backups)"
+    echo "6) Update configs (keep local settings)"
     echo "7) Quit"
     printf "Choose [1-7]: "
     read -r choice
@@ -465,7 +464,7 @@ Run without arguments to open the interactive menu, or pass one option:
   --config     Sync dotfiles into \$XDG_CONFIG_HOME (backing up replaced files) and install quickgreet
   --full       Full install (fonts, programs, configs, login screen, services, and post-install fixes)
   --greeter    Install/update only the quickgreet login screen and enable greetd
-  --update     Update dotfiles without backups, preserving local customizations
+  --update     Update dotfiles, preserving local customizations and keeping one backup
   -h, --help   Show this help message and exit
 EOF
 }
