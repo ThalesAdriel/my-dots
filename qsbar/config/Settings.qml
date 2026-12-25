@@ -199,7 +199,7 @@ Singleton {
         adapter.screenshotThumbnailSeconds = 5;
         adapter.macBorderDecoration = true;
         adapter.showAllHardwarePages = false;
-        adapter.plankEnabled = true;
+        adapter.plankEnabled = false;
         adapter.plankAutoHide = false;
         adapter.plankIconSize = 44;
         adapter.plankPosition = "bottom";
@@ -313,7 +313,7 @@ Singleton {
             property bool macBorderDecoration: true
             property bool showAllHardwarePages: false
 
-            property bool plankEnabled: true
+            property bool plankEnabled: false
             property bool plankAutoHide: false
             property int plankIconSize: 44
             property string plankPosition: "bottom"
