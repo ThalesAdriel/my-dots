@@ -37,18 +37,36 @@ Or pass an option directly:
 
 > **Tip:** Run `./install.sh` as your normal user (not `root`) — it calls `sudo` only when needed.
 
-OBS: Some of my configs are still messy or broken. I plan to clean and fix them later. I’m publishing this now because a few of my friends showed interest.
+### Main keybinds
+
+| Keys | What they do |
+| --- | --- |
+| `Super + Space` | App launcher |
+| `Super + Return` | Terminal |
+| `Super + E` / `Super + W` | File manager / browser |
+| `Super + Q` | Close the window |
+| `Super + F` / `Super + D` | Fullscreen / maximize |
+| `Super + Alt + Space` | Float or tile the window |
+| `Super + 1..0` | Go to a workspace (`Alt` too: send the window there) |
+| `Super + Tab` | Workspace overview |
+| `Super + V` / `Super + .` | Clipboard history / emoji picker |
+| `Super + Shift + S` | Screenshot of a region |
+| `Super + I` | Settings |
+| `Super + M` | System menu |
+| `Super + L` | Lock the screen |
+
+The rest is in [`keybinds.lua`](hypr/hyprland/keybinds.lua).
 
   ![Terminal, file manager, notification, control center, overview, emoji picker, settings and wallpaper change](screenshots/demo.gif "Demo")
 <details>
 <summary>Screenshots</summary>
 
-  ![alt text](screenshots/Screenshot_01.jpg "Screenshot")
-  ![alt text](screenshots/Screenshot_02.jpg "Screenshot")
-  ![alt text](screenshots/Screenshot_03.jpg "Screenshot")
-  ![alt text](screenshots/Screenshot_04.jpg "Screenshot")
-  ![alt text](screenshots/Screenshot_05.jpg "Screenshot")
-  ![alt text](screenshots/Screenshot_06.jpg "Screenshot")
+  ![Desktop with the bar](screenshots/Screenshot_01.jpg "Screenshot")
+  ![Luciole, the file manager](screenshots/Screenshot_02.jpg "Screenshot")
+  ![Terminal and control center](screenshots/Screenshot_03.jpg "Screenshot")
+  ![Workspace overview](screenshots/Screenshot_04.jpg "Screenshot")
+  ![Settings, on the Appearance page](screenshots/Screenshot_05.jpg "Screenshot")
+  ![Lock screen](screenshots/Screenshot_06.jpg "Screenshot")
 
 </details>
 
