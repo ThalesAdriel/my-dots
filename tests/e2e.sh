@@ -63,7 +63,8 @@ is "qsbar can write it without sudo" yes "$([ -w /var/lib/quickgreet/keyboard ] 
 config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
 
 echo "== --theme"
-"$repo/install.sh" --theme
+# pacman asks before it installs gtk-update-icon-cache.
+"$repo/install.sh" --theme <<<y
 icons="$HOME/.local/share/icons"
 is "icon theme installed" "Name=WhiteSur-red-dark" "$(grep '^Name=' "$icons/WhiteSur-red-dark/index.theme")"
 is "folder icon is there" yes "$([ -s "$icons/WhiteSur-red-dark/places/scalable/folder.svg" ] && echo yes)"
