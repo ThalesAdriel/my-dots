@@ -3,7 +3,7 @@ import "root:/config"
 import "root:/components"
 import "root:/services"
 
-// Font Awesome 7 Free-matched geometric battery indicator backed by the Battery service.
+// The Font Awesome battery at any level, with the state on top of it, backed by the Battery service.
 BarButton {
     id: root
 
@@ -13,8 +13,16 @@ BarButton {
     readonly property bool charging: Battery.charging
     readonly property bool low: Battery.low
 
-    // The bolt or the plug, inside the battery unless the percentage is already there.
-    readonly property string powerGlyph: root.charging ? Glyphs.bolt : Battery.pluggedIn ? Glyphs.plug : ""
+    // The state, over the battery unless the percentage is already there.
+    readonly property string powerGlyph: {
+        if (!root.present)
+            return Glyphs.xmark;
+        if (root.charging)
+            return Glyphs.bolt;
+        if (Battery.pluggedIn)
+            return Glyphs.plug;
+        return root.saverMode ? Glyphs.plus : "";
+    }
     readonly property bool glyphInside: root.powerGlyph !== "" && !root.showInsideNumber
     readonly property bool glyphOutside: root.powerGlyph !== "" && root.showInsideNumber
     readonly property bool saverMode: root.present && !root.charging && (PowerProfiles.active === "power-saver" || Battery.chargeLimited)
@@ -29,16 +37,18 @@ BarButton {
     readonly property bool showLeftNumber: root.showNumber && root.percentStyle === "left"
     readonly property bool showRightNumber: root.showNumber && root.percentStyle === "right"
 
-    // Match Font Awesome 7 Free Solid optical weight at Theme.iconSize.
-    readonly property int bodyHeight: Math.max(12, Math.min(Theme.iconSize + 1, Theme.barHeight - 7))
-    readonly property int bodyWidth: {
-        if (!root.showInsideNumber)
-            return Math.round(root.bodyHeight * 1.48);
-        return root.percent >= 100 ? Math.round(root.bodyHeight * 1.80) : Math.round(root.bodyHeight * 1.55);
-    }
-    readonly property real bodyRadius: Math.max(2.5, Math.min(3, root.bodyHeight * 0.22))
-    readonly property real outlineWidth: 1.4
-    readonly property int percentFontSize: Math.max(9, Math.round(root.bodyHeight * 0.78))
+    // The proportions of the Font Awesome battery, in whole pixels and as tall as the volume icon next to it.
+    readonly property int bodyHeight: Math.min(Math.round(Theme.iconSize * 0.92), Theme.barHeight - 6)
+    readonly property int bodyWidth: Math.round(root.bodyHeight * 1.65)
+    readonly property int outlineWidth: Math.max(1, Math.round(root.bodyHeight * 0.18))
+    readonly property int tipHeight: Math.round(root.bodyHeight * 0.45)
+    readonly property int percentFontSize: Math.round(root.bodyHeight * 0.82)
+
+    // Room for the state to stick out above and below.
+    readonly property int bleed: 2
+
+    // With something on top the battery is solid, and the empty part only faded, because an outline would run into it.
+    readonly property bool solid: root.glyphInside || root.showInsideNumber
 
     readonly property color accentTone: {
         if (!root.present)
@@ -54,10 +64,24 @@ BarButton {
 
     readonly property color filledTextColor: root.low && !root.charging ? "#ffffff" : "#111111"
 
+    component PercentText: Text {
+        width: root.bodyWidth
+        height: batteryCanvas.height
+        visible: root.showInsideNumber
+        text: String(root.percent)
+        font.family: Theme.sansFamily
+        font.pixelSize: root.percentFontSize
+        font.weight: Font.Bold
+        font.letterSpacing: root.percent >= 100 ? -0.6 : -0.3
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        renderType: Text.NativeRendering
+    }
+
     highlighted: batteryPopup.shown
     leftPadding: root.showLeftNumber ? 6 : Theme.iconPadding
     rightPadding: root.showRightNumber ? 6 : Theme.iconPadding
-    contentSpacing: (root.showLeftNumber || root.showRightNumber) ? 5 : 0
+    contentSpacing: root.showLeftNumber || root.showRightNumber ? 5 : root.glyphOutside ? 2 : 0
     onPrimaryClicked: batteryPopup.toggle()
 
     BarText {
@@ -77,227 +101,118 @@ BarButton {
     }
 
     Item {
-        id: batteryVisual
-
-        implicitWidth: iconRow.implicitWidth
+        implicitWidth: batteryCanvas.width
         implicitHeight: Theme.barHeight
 
-        Row {
-            id: iconRow
+        Canvas {
+            id: batteryCanvas
+
+            property color tone: root.accentTone
+            property real level: Math.min(Math.max(root.level, 0), 1)
+            readonly property int filled: Math.round(batteryCanvas.level * root.bodyWidth)
+            readonly property bool solid: root.solid
+            readonly property string glyph: root.glyphInside ? root.powerGlyph : ""
 
             anchors.centerIn: parent
-            spacing: root.glyphOutside || root.saverMode ? 2 : 1
+            width: root.bodyWidth + 2
+            height: root.bodyHeight + root.bleed * 2
 
-            // Crisp Font Awesome-proportioned battery body with 1.5px outline and proportional fill.
-            Rectangle {
-                id: batteryBody
+            onToneChanged: requestPaint()
+            onLevelChanged: requestPaint()
+            onSolidChanged: requestPaint()
+            onGlyphChanged: requestPaint()
 
-                anchors.verticalCenter: parent.verticalCenter
-                width: root.bodyWidth
-                height: root.bodyHeight
-                radius: root.bodyRadius
-                color: Qt.rgba(1, 1, 1, 0.08)
-                border.width: root.outlineWidth
-                border.color: root.accentTone
-
-                Behavior on border.color {
-                    ColorAnimation {
-                        duration: Theme.durationBase
-                        easing.type: Easing.Bezier
-                        easing.bezierCurve: Theme.easingCurve
-                    }
+            Behavior on tone {
+                ColorAnimation {
+                    duration: Theme.durationBase
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.easingCurve
                 }
-
-                // Unfilled-area percentage text (light on dark interior).
-                Text {
-                    anchors.fill: parent
-                    visible: root.showInsideNumber
-                    text: String(root.percent)
-                    color: Theme.textPrimary
-                    font.family: Theme.sansFamily
-                    font.pixelSize: root.percentFontSize
-                    font.weight: Font.Bold
-                    font.letterSpacing: root.percent >= 100 ? -0.6 : -0.3
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    renderType: Text.NativeRendering
-                }
-
-                // Missing-battery mark.
-                IconText {
-                    anchors.centerIn: parent
-                    visible: !root.present
-                    fillBarHeight: false
-                    text: Glyphs.xmark
-                    color: Theme.textMuted
-                    font.pixelSize: Math.max(7, Math.round(root.bodyHeight * 0.6))
-                }
-
-                // Proportional inner fill clipped to level while keeping crisp rounded corners.
-                Item {
-                    id: fillArea
-
-                    visible: root.present
-                    anchors.fill: parent
-                    anchors.margins: root.outlineWidth
-
-                    Item {
-                        id: fillClip
-
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        width: fillArea.width * Math.min(Math.max(root.level, 0), 1)
-                        clip: true
-
-                        Behavior on width {
-                            NumberAnimation {
-                                duration: Theme.durationBase
-                                easing.type: Easing.Bezier
-                                easing.bezierCurve: Theme.easingCurve
-                            }
-                        }
-
-                        Rectangle {
-                            visible: !root.glyphInside
-                            width: fillArea.width
-                            height: fillArea.height
-                            radius: Math.max(1, root.bodyRadius - root.outlineWidth)
-                            color: root.accentTone
-
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Theme.durationBase
-                                    easing.type: Easing.Bezier
-                                    easing.bezierCurve: Theme.easingCurve
-                                }
-                            }
-                        }
-
-                        // Inverted high-contrast percentage text over the filled region.
-                        Text {
-                            x: -root.outlineWidth
-                            y: -root.outlineWidth
-                            width: batteryBody.width
-                            height: batteryBody.height
-                            visible: root.showInsideNumber
-                            text: String(root.percent)
-                            color: root.filledTextColor
-                            font.family: Theme.sansFamily
-                            font.pixelSize: root.percentFontSize
-                            font.weight: Font.Bold
-                            font.letterSpacing: root.percent >= 100 ? -0.6 : -0.3
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            renderType: Text.NativeRendering
-
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Theme.durationBase
-                                    easing.type: Easing.Bezier
-                                    easing.bezierCurve: Theme.easingCurve
-                                }
-                            }
-                        }
-                    }
-
-                    // The fill again with the bolt or the plug on top, and a gap cut around it so it reads over any level.
-                    Canvas {
-                        id: glyphCanvas
-
-                        property color tone: root.accentTone
-                        readonly property color glyphColor: Theme.textPrimary
-                        readonly property string glyph: root.powerGlyph
-                        readonly property real filled: fillClip.width
-                        readonly property int glyphSize: Math.round(root.bodyHeight * 0.66)
-
-                        anchors.fill: parent
-                        visible: root.glyphInside
-
-                        onToneChanged: requestPaint()
-                        onGlyphColorChanged: requestPaint()
-                        onGlyphChanged: requestPaint()
-                        onFilledChanged: requestPaint()
-                        onGlyphSizeChanged: requestPaint()
-
-                        Behavior on tone {
-                            ColorAnimation {
-                                duration: Theme.durationBase
-                                easing.type: Easing.Bezier
-                                easing.bezierCurve: Theme.easingCurve
-                            }
-                        }
-
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.reset();
-
-                            const radius = Math.max(1, root.bodyRadius - root.outlineWidth);
-                            ctx.save();
-                            ctx.beginPath();
-                            ctx.rect(0, 0, glyphCanvas.filled, height);
-                            ctx.clip();
-                            ctx.beginPath();
-                            ctx.roundedRect(0, 0, width, height, radius, radius);
-                            ctx.fillStyle = glyphCanvas.tone;
-                            ctx.fill();
-                            ctx.restore();
-
-                            if (glyphCanvas.glyph === "")
-                                return;
-                            ctx.font = "900 " + glyphCanvas.glyphSize + "px '" + Theme.iconFamily + "'";
-                            ctx.textAlign = "center";
-                            ctx.textBaseline = "middle";
-                            ctx.lineJoin = "round";
-                            ctx.lineWidth = 2.4;
-                            ctx.globalCompositeOperation = "destination-out";
-                            ctx.strokeText(glyphCanvas.glyph, width / 2, height / 2);
-                            ctx.globalCompositeOperation = "source-over";
-                            ctx.fillStyle = glyphCanvas.glyphColor;
-                            ctx.fillText(glyphCanvas.glyph, width / 2, height / 2);
-                        }
-                    }
+            }
+            Behavior on level {
+                NumberAnimation {
+                    duration: Theme.durationBase
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: Theme.easingCurve
                 }
             }
 
-            // Crisp Font Awesome-style terminal nub.
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: !root.glyphOutside && !root.saverMode
-                width: 2
-                height: Math.max(4, Math.round(root.bodyHeight * 0.44))
-                radius: 1
-                color: root.accentTone
+            function drawBody(ctx: var): void {
+                const radius = root.bodyHeight * 0.27;
+                ctx.beginPath();
+                ctx.roundedRect(0, root.bleed, root.bodyWidth, root.bodyHeight, radius, radius);
+                ctx.roundedRect(root.bodyWidth - 1, root.bleed + (root.bodyHeight - root.tipHeight) / 2, 3, root.tipHeight, 1, 1);
+                ctx.fill();
+            }
 
-                Behavior on color {
-                    ColorAnimation {
-                        duration: Theme.durationBase
-                        easing.type: Easing.Bezier
-                        easing.bezierCurve: Theme.easingCurve
-                    }
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                ctx.fillStyle = batteryCanvas.tone;
+
+                if (batteryCanvas.solid) {
+                    // The tip only fills up with the battery full.
+                    const edge = batteryCanvas.level >= 1 ? width : batteryCanvas.filled;
+                    ctx.globalAlpha = 0.4;
+                    batteryCanvas.drawBody(ctx);
+                    ctx.globalAlpha = 1;
+                    ctx.clearRect(0, 0, edge, height);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(0, 0, edge, height);
+                    ctx.clip();
+                    batteryCanvas.drawBody(ctx);
+                    ctx.restore();
+                } else {
+                    const line = root.outlineWidth;
+                    const inner = root.bodyWidth - (line + 1) * 2;
+                    batteryCanvas.drawBody(ctx);
+                    ctx.clearRect(line, root.bleed + line, root.bodyWidth - line * 2, root.bodyHeight - line * 2);
+                    if (batteryCanvas.level > 0)
+                        ctx.fillRect(line + 1, root.bleed + line + 1, Math.max(Math.round(inner * batteryCanvas.level), 2), root.bodyHeight - (line + 1) * 2);
                 }
+
+                if (batteryCanvas.glyph === "")
+                    return;
+
+                // A gap cut around the state, so it reads over any level.
+                const x = root.bodyWidth / 2;
+                // Font Awesome centers its icons 3/8 of their size above the baseline.
+                const y = (height + Theme.iconSize * 0.75) / 2;
+                ctx.font = "900 " + Theme.iconSize + "px '" + Theme.iconFamily + "'";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "alphabetic";
+                ctx.lineJoin = "round";
+                ctx.lineWidth = 2.4;
+                ctx.globalCompositeOperation = "destination-out";
+                ctx.strokeText(batteryCanvas.glyph, x, y);
+                ctx.globalCompositeOperation = "source-over";
+                ctx.fillStyle = Theme.textPrimary;
+                ctx.fillText(batteryCanvas.glyph, x, y);
             }
 
-            // The bolt or the plug next to the battery, when the percentage takes the inside.
-            IconText {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.glyphOutside
-                fillBarHeight: false
-                text: root.powerGlyph
-                color: root.accentTone
-                font.pixelSize: Math.max(9, Math.round(root.bodyHeight * 0.84))
+            PercentText {
+                color: Theme.textPrimary
             }
 
-            // Font Awesome '+' when power saver or charge limit is active.
-            IconText {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.saverMode && !root.glyphOutside
-                fillBarHeight: false
-                text: Glyphs.plus
-                color: "#f5c211"
-                font.pixelSize: Math.max(8, Math.round(root.bodyHeight * 0.72))
+            // The same number in a color that reads over the fill, clipped to it.
+            Item {
+                width: batteryCanvas.filled
+                height: parent.height
+                clip: true
+
+                PercentText {
+                    color: root.filledTextColor
+                }
             }
         }
+    }
+
+    // The state next to the battery, when the percentage takes the inside.
+    IconText {
+        visible: root.glyphOutside
+        text: root.powerGlyph
+        color: root.accentTone
     }
 
     BarText {
