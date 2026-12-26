@@ -1,676 +1,438 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import "root:/config"
 import "root:/components"
 import "root:/services"
 
-Scope {
-    id: scope
+// What is dragged up to the bar waits in a panel under it until it is dragged out again. The whole bar takes the drops.
+Item {
+    id: root
 
-    property string openedOn: ""
-    property bool rendered: false
-    property bool expanded: false
-    property bool openedByHover: false
+    required property string monitor
 
-    readonly property bool isLeft: ShelfService.position === "left"
-    readonly property bool sharesEdgeWithPlank: PlankService.enabled && PlankService.position === ShelfService.position
-    readonly property bool shouldBeOpen: ShelfService.enabled && ShelfService.open
+    // What the panel hangs from.
+    required property Item clock
 
-    // What the edge of the screen reacts to: an external file/image/link drag, and the pointer while something is parked.
-    readonly property bool catchesDrags: ShelfService.enabled && ShelfService.autoOpenOnDrag
-    readonly property bool catchesHover: ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0
+    readonly property bool shown: ShelfService.enabled && ShelfService.open && ShelfService.monitor === root.monitor
+    readonly property bool empty: ShelfService.items.length === 0
+    readonly property bool attended: barDrops.containsDrag || barPointer.hovered || ShelfService.carrying || (sheet.item !== null && sheet.item.attended)
 
-    function syncScreen(): void {
-        if (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name)
-            scope.openedOn = Hyprland.focusedMonitor.name;
+    function glyphFor(kind: string): string {
+        if (kind === "file")
+            return Glyphs.file;
+        return kind === "url" ? Glyphs.windowMaximize : Glyphs.comment;
     }
 
-    function openShelf(): void {
-        scope.syncScreen();
-        ShelfService.openShelf();
-    }
+    component Drops: DropArea {
+        // Not what is leaving the shelf.
+        enabled: !ShelfService.carrying
 
-    function closeShelf(): void {
-        scope.openedByHover = false;
-        ShelfService.closeShelf();
-    }
-
-    function toggleShelf(): void {
-        if (ShelfService.open) {
-            scope.closeShelf();
-        } else {
-            scope.openedByHover = false;
-            scope.openShelf();
+        onEntered: drag => {
+            if (drag.hasUrls || drag.hasText || drag.hasHtml)
+                drag.acceptProposedAction();
+        }
+        onDropped: drop => {
+            if (ShelfService.addDrop(drop))
+                drop.acceptProposedAction();
         }
     }
 
-    function targetScreen(): var {
-        for (const candidate of Quickshell.screens) {
-            if (candidate.name === scope.openedOn)
-                return candidate;
+    // Only the surface under the pointer hears about a drag, so it opens when the bar is reached and not before.
+    Drops {
+        id: barDrops
+
+        anchors.fill: parent
+        enabled: ShelfService.enabled && ShelfService.autoOpenOnDrag && !ShelfService.carrying
+        onContainsDragChanged: {
+            if (barDrops.containsDrag)
+                ShelfService.peek(root.monitor);
         }
-        return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
     }
 
-    function glyphForKind(kind: string): string {
-        if (kind === "image")
-            return Glyphs.image;
-        if (kind === "file")
-            return Glyphs.folder;
-        if (kind === "url")
-            return Glyphs.windowMaximize;
-        return Glyphs.comment;
-    }
+    Item {
+        x: root.clock.x
+        width: root.clock.width + (button.visible ? button.width : 0)
+        height: parent.height
 
-    function labelForKind(kind: string): string {
-        if (kind === "image")
-            return "Image";
-        if (kind === "file")
-            return "File";
-        if (kind === "url")
-            return "Link";
-        return "Text";
-    }
+        HoverHandler {
+            id: barPointer
 
-    onShouldBeOpenChanged: {
-        if (scope.shouldBeOpen) {
-            closeTimer.stop();
-            scope.syncScreen();
-            scope.rendered = true;
-            openTimer.restart();
-        } else {
-            openTimer.stop();
-            scope.openedByHover = false;
-            scope.expanded = false;
-            if (scope.rendered)
-                closeTimer.restart();
+            enabled: ShelfService.enabled && ShelfService.showOnHover && !root.empty
+
+            // Once each time the pointer comes, or closing it from the bar would only open it again.
+            onHoveredChanged: {
+                if (barPointer.hovered)
+                    hoverTimer.restart();
+                else
+                    hoverTimer.stop();
+            }
+        }
+
+        // Only there while something is waiting.
+        BarButton {
+            id: button
+
+            anchors.right: parent.right
+            visible: ShelfService.enabled && !root.empty
+            highlighted: root.shown && !ShelfService.brief
+
+            onPrimaryClicked: {
+                if (button.highlighted)
+                    ShelfService.closeShelf();
+                else
+                    ShelfService.openShelf(root.monitor);
+            }
+
+            IconStack {
+                glyph: Glyphs.inbox
+
+                IconText {
+                    anchors.centerIn: parent
+                    text: Glyphs.inbox
+                }
+            }
         }
     }
 
     Timer {
-        id: openTimer
+        id: hoverTimer
 
-        interval: 16
-        onTriggered: {
-            if (scope.shouldBeOpen)
-                scope.expanded = true;
-        }
+        interval: 140
+        onTriggered: ShelfService.peek(root.monitor)
     }
 
+    // Long enough to go from the bar to the panel.
     Timer {
-        id: closeTimer
+        interval: 500
+        running: root.shown && ShelfService.brief && !root.attended
+        onTriggered: ShelfService.closeShelf()
+    }
 
-        interval: Theme.durationBase + 20
-        onTriggered: {
-            if (!scope.shouldBeOpen) {
-                scope.rendered = false;
-                Qt.callLater(gc);
+    BarPopup {
+        id: popup
+
+        anchorItem: root.clock
+        grabs: false
+        shown: root.shown
+
+        Loader {
+            id: sheet
+
+            active: popup.live
+            sourceComponent: Sheet {
             }
         }
     }
 
-    IpcHandler {
-        target: "shelf"
+    component Sheet: Item {
+        id: panel
 
-        function toggle(): void {
-            scope.toggleShelf();
+        readonly property int padding: 12
+        readonly property int tileWidth: 84
+        readonly property int tileSpacing: 6
+        readonly property bool receiving: panelDrops.containsDrag || barDrops.containsDrag
+        readonly property bool attended: panelDrops.containsDrag || panelPointer.hovered
+
+        // Three things wide at least, and seven at most before it scrolls.
+        function widthOf(count: int): int {
+            return count * (panel.tileWidth + panel.tileSpacing) - panel.tileSpacing;
         }
 
-        function open(): void {
-            scope.openedByHover = false;
-            scope.openShelf();
+        implicitWidth: panel.widthOf(Math.max(3, Math.min(ShelfService.items.length, 7))) + panel.padding * 2
+        implicitHeight: rows.height + panel.padding * 2
+
+        Behavior on implicitHeight {
+            enabled: popup.settled
+
+            NumberAnimation {
+                duration: Theme.durationBase
+                easing.type: Easing.Bezier
+                easing.bezierCurve: Theme.easingCurve
+            }
         }
 
-        function close(): void {
-            scope.closeShelf();
+        HoverHandler {
+            id: panelPointer
         }
 
-        function parkClipboard(): void {
-            scope.openedByHover = false;
-            scope.openShelf();
-            ShelfService.parkClipboard();
+        Drops {
+            id: panelDrops
+
+            anchors.fill: parent
         }
 
-        function clear(): void {
-            ShelfService.clearAll();
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 6
+            radius: Theme.radius
+            color: Theme.accent
+            opacity: panel.receiving ? 0.35 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.durationFast
+                }
+            }
         }
-    }
 
-    // One invisible window for both, since each window costs a GPU context of its own.
-    // It takes the clicks of whatever is under it, so it is only as wide as the pointer needs to find it.
-    Loader {
-        active: (scope.catchesDrags || scope.catchesHover) && !scope.rendered
+        Column {
+            id: rows
 
-        sourceComponent: Component {
-            PanelWindow {
-                id: edgeSensor
+            x: panel.padding
+            y: panel.padding
+            width: parent.width - panel.padding * 2
+            spacing: 10
 
-                // If Plank shares the same vertical screen edge, hovering is restricted to the top 35% so it never conflicts with Plank.
-                readonly property int hoverHeight: scope.sharesEdgeWithPlank ? Math.max(120, Math.round(((edgeSensor.screen ? edgeSensor.screen.height : 1080) - Theme.barHeight - 24) * 0.35)) : 0
+            Item {
+                width: parent.width
+                height: 24
 
-                screen: scope.targetScreen()
+                // Opened by a drag there is only the place to drop it.
+                visible: !root.empty || !ShelfService.brief
 
-                anchors {
-                    left: scope.isLeft
-                    right: !scope.isLeft
-                    top: true
-                    bottom: scope.catchesDrags || !scope.sharesEdgeWithPlank
+                Text {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: {
+                        if (ShelfService.statusMessage !== "")
+                            return ShelfService.statusMessage;
+                        const count = ShelfService.items.length;
+                        return count === 0 ? "Shelf" : count === 1 ? "1 item" : count + " items";
+                    }
+                    color: Theme.textPrimary
+                    font.family: Theme.sansFamily
+                    font.pixelSize: Theme.fontSize
+                    font.weight: Theme.fontWeightStrong
                 }
 
-                margins {
-                    top: Theme.barHeight + 24
-                    bottom: edgeSensor.anchors.bottom ? 24 : 0
-                }
+                Row {
+                    anchors.right: parent.right
+                    spacing: 4
 
-                WlrLayershell.namespace: "qsbar"
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-                implicitWidth: 3
-                implicitHeight: Math.max(1, edgeSensor.hoverHeight)
-                exclusiveZone: 0
-                color: "transparent"
-                visible: true
-
-                DropArea {
-                    anchors.fill: parent
-                    enabled: scope.catchesDrags
-
-                    onEntered: drag => {
-                        if (drag.hasUrls || drag.hasText || drag.hasHtml) {
-                            drag.acceptProposedAction();
-                            scope.openedByHover = false;
-                            scope.openShelf();
-                        }
+                    // Adds what was last copied.
+                    PanelButton {
+                        glyph: Glyphs.plus
+                        implicitWidth: 26
+                        implicitHeight: 24
+                        onActivated: ShelfService.parkClipboard()
                     }
 
-                    onDropped: drop => {
-                        if (ShelfService.addDrop(drop)) {
-                            drop.acceptProposedAction();
-                            scope.openedByHover = false;
-                            scope.openShelf();
-                        }
+                    PanelButton {
+                        glyph: Glyphs.trash
+                        visible: !root.empty
+                        implicitWidth: 26
+                        implicitHeight: 24
+                        onActivated: ShelfService.clearAll()
+                    }
+
+                    PanelButton {
+                        glyph: Glyphs.angleUp
+                        implicitWidth: 26
+                        implicitHeight: 24
+                        onActivated: ShelfService.closeShelf()
                     }
                 }
+            }
 
-                Timer {
-                    id: hoverOpenTimer
+            Item {
+                width: parent.width
+                height: 78
+                visible: root.empty
 
-                    interval: 140
-                    onTriggered: {
-                        if (edgeHover.hovered && scope.catchesHover && !ShelfService.open) {
-                            scope.openedByHover = true;
-                            scope.openShelf();
-                        }
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 10
+
+                    IconText {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        fillBarHeight: false
+                        text: Glyphs.inbox
+                        color: panel.receiving ? Theme.textPrimary : Theme.textSecondary
+                        font.pixelSize: 24
+                    }
+
+                    Text {
+                        text: panel.receiving ? "Let go to keep it here" : "Drop here, pick it up later"
+                        color: panel.receiving ? Theme.textPrimary : Theme.textSecondary
+                        font.family: Theme.sansFamily
+                        font.pixelSize: Theme.fontSize
+                    }
+                }
+            }
+
+            ListView {
+                id: tiles
+
+                width: parent.width
+                height: 86
+                visible: !root.empty
+                orientation: ListView.Horizontal
+                spacing: panel.tileSpacing
+                clip: true
+                model: ShelfService.items
+
+                // Dragging takes a thing out, so only the wheel scrolls.
+                interactive: false
+
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    orientation: Qt.Vertical
+                    onWheel: event => {
+                        const most = Math.max(tiles.contentWidth - tiles.width, 0);
+                        tiles.contentX = Math.min(Math.max(tiles.contentX - event.angleDelta.y / 120 * panel.tileWidth, 0), most);
                     }
                 }
 
-                Item {
-                    width: parent.width
-                    height: edgeSensor.hoverHeight > 0 ? edgeSensor.hoverHeight : parent.height
-
-                    HoverHandler {
-                        id: edgeHover
-
-                        enabled: scope.catchesHover
-
-                        onHoveredChanged: {
-                            if (hovered)
-                                hoverOpenTimer.restart();
-                            else
-                                hoverOpenTimer.stop();
-                        }
-                    }
+                delegate: Tile {
+                    width: panel.tileWidth
+                    height: tiles.height
                 }
             }
         }
     }
 
-    // Floating Shelf panel anchored to the configured screen edge (entire PanelWindow unloaded when closed).
-    Loader {
-        active: scope.rendered
-
-        sourceComponent: Component {
-            PanelWindow {
-                id: shelfWindow
-
-                screen: scope.targetScreen()
-
-                anchors {
-                    left: scope.isLeft
-                    right: !scope.isLeft
-                }
-
-                margins {
-                    left: scope.isLeft ? 12 : 0
-                    right: !scope.isLeft ? 12 : 0
-                }
-
-                WlrLayershell.namespace: Theme.panelLayerNamespace
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-                implicitWidth: ShelfService.panelWidth
-                implicitHeight: Math.min(480, (shelfWindow.screen ? shelfWindow.screen.height : 1080) - 120)
-                exclusiveZone: 0
-                color: "transparent"
-                visible: true
-
-                Rectangle {
-                    id: panel
-
-                    anchors.fill: parent
-                    radius: Theme.cardRadius
-                    color: Theme.popupBackground
-                    border.width: dropArea.containsDrag ? 2 : 1
-                    border.color: dropArea.containsDrag ? Theme.accent : Theme.cardBorder
-                    clip: true
-
-                    opacity: scope.expanded ? 1.0 : 0.0
-                    scale: scope.expanded ? 1.0 : 0.96
-                    transform: Translate {
-                        x: scope.expanded ? 0 : (scope.isLeft ? -28 : 28)
-
-                        Behavior on x {
-                            NumberAnimation {
-                                duration: Theme.durationBase
-                                easing.type: Easing.Bezier
-                                easing.bezierCurve: Theme.easingCurve
-                            }
-                        }
-                    }
-
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: Theme.durationBase
-                            easing.type: Easing.Bezier
-                            easing.bezierCurve: Theme.easingCurve
-                        }
-                    }
-
-                    Behavior on scale {
-                        NumberAnimation {
-                            duration: Theme.durationBase
-                            easing.type: Easing.Bezier
-                            easing.bezierCurve: Theme.easingCurve
-                        }
-                    }
-
-                    Behavior on border.color {
-                        ColorAnimation {
-                            duration: Theme.durationFast
-                        }
-                    }
-
-                    Timer {
-                        id: hoverCloseTimer
-
-                        interval: 320
-                        onTriggered: {
-                            if (scope.openedByHover && !panelHover.hovered && !dropArea.containsDrag)
-                                scope.closeShelf();
-                        }
-                    }
-
-                    HoverHandler {
-                        id: panelHover
-
-                        onHoveredChanged: {
-                            if (hovered)
-                                hoverCloseTimer.stop();
-                            else if (scope.openedByHover && !dropArea.containsDrag)
-                                hoverCloseTimer.restart();
-                        }
-                    }
-
-                    DropArea {
-                        id: dropArea
-
-                        anchors.fill: parent
-
-                        onEntered: drag => {
-                            if (drag.hasUrls || drag.hasText || drag.hasHtml)
-                                drag.acceptProposedAction();
-                        }
-
-                        onDropped: drop => {
-                            if (ShelfService.addDrop(drop))
-                                drop.acceptProposedAction();
-                        }
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 8
-
-                        // Minimalist single-row header
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            IconText {
-                                fillBarHeight: false
-                                text: Glyphs.folderOpen
-                                color: Theme.accent
-                                font.pixelSize: 12
-                            }
-
-                            Text {
-                                text: "Shelf"
-                                color: Theme.textPrimary
-                                font.family: Theme.sansFamily
-                                font.pixelSize: Theme.fontSize
-                                font.weight: Theme.fontWeightStrong
-                            }
-
-                            Rectangle {
-                                visible: ShelfService.items.length > 0
-                                implicitWidth: countText.implicitWidth + 10
-                                implicitHeight: 18
-                                radius: Theme.pill(18)
-                                color: Theme.fillTrack
-
-                                Text {
-                                    id: countText
-
-                                    anchors.centerIn: parent
-                                    text: String(ShelfService.items.length)
-                                    color: Theme.textSecondary
-                                    font.family: Theme.sansFamily
-                                    font.pixelSize: 10
-                                    font.weight: Theme.fontWeightStrong
-                                }
-                            }
-
-                            Item {
-                                Layout.fillWidth: true
-                            }
-
-                            PanelButton {
-                                glyph: Glyphs.plus
-                                accented: true
-                                implicitWidth: 26
-                                implicitHeight: 24
-                                onActivated: ShelfService.parkClipboard()
-                            }
-
-                            PanelButton {
-                                visible: ShelfService.items.length > 0
-                                label: "Clear"
-                                implicitHeight: 24
-                                onActivated: ShelfService.clearAll()
-                            }
-
-                            PanelButton {
-                                glyph: Glyphs.xmark
-                                implicitWidth: 26
-                                implicitHeight: 24
-                                onActivated: scope.closeShelf()
-                            }
-                        }
-
-                        // Brief status pill
-                        Rectangle {
-                            visible: ShelfService.statusMessage !== ""
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 22
-                            radius: Theme.radius
-                            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: ShelfService.statusMessage
-                                color: Theme.textPrimary
-                                font.family: Theme.sansFamily
-                                font.pixelSize: Theme.fontSizeSmall
-                            }
-                        }
-
-                        // Parked items list or minimal empty drop zone
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ListView {
-                                id: itemsList
-
-                                anchors.fill: parent
-                                clip: true
-                                spacing: 6
-                                model: ShelfService.items
-                                visible: ShelfService.items.length > 0
-
-                                delegate: Rectangle {
-                                    id: itemCard
-
-                                    required property var modelData
-                                    required property int index
-
-                                    width: itemsList.width
-                                    implicitHeight: cardRow.implicitHeight + 12
-                                    height: implicitHeight
-                                    radius: Theme.radius
-                                    color: Theme.cardBackground
-                                    border.width: 1
-                                    border.color: dragMouse.containsMouse ? Theme.accent : Theme.cardBorder
-
-                                    Behavior on border.color {
-                                        ColorAnimation {
-                                            duration: Theme.durationFast
-                                        }
-                                    }
-
-                                    // Drag-out helper item
-                                    Item {
-                                        id: dragProxy
-
-                                        width: 1
-                                        height: 1
-                                        Drag.dragType: Drag.Automatic
-                                        Drag.supportedActions: Qt.CopyAction
-                                        Drag.active: dragMouse.drag.active
-                                        Drag.mimeData: {
-                                            const entry = itemCard.modelData;
-                                            if (!entry)
-                                                return ({});
-                                            if (entry.kind === "file" || entry.kind === "image") {
-                                                return {
-                                                    "text/uri-list": "file://" + entry.content + "\r\n",
-                                                    "text/plain": entry.content
-                                                };
-                                            }
-                                            return {
-                                                "text/plain": entry.content
-                                            };
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: dragMouse
-
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.OpenHandCursor
-                                        drag.target: dragProxy
-                                        drag.threshold: 6
-                                    }
-
-                                    RowLayout {
-                                        id: cardRow
-
-                                        anchors.fill: parent
-                                        anchors.margins: 6
-                                        spacing: 8
-
-                                        // Compact thumbnail or type icon
-                                        Rectangle {
-                                            Layout.preferredWidth: 36
-                                            Layout.preferredHeight: 36
-                                            radius: Theme.radius
-                                            color: Theme.fillTrack
-                                            clip: true
-
-                                            Image {
-                                                anchors.fill: parent
-                                                visible: itemCard.modelData.kind === "image"
-                                                source: itemCard.modelData.kind === "image" ? itemCard.modelData.preview : ""
-                                                fillMode: Image.PreserveAspectCrop
-                                                asynchronous: true
-                                                cache: false
-                                                sourceSize: Qt.size(72, 72)
-                                            }
-
-                                            IconText {
-                                                anchors.centerIn: parent
-                                                fillBarHeight: false
-                                                visible: itemCard.modelData.kind !== "image"
-                                                text: scope.glyphForKind(itemCard.modelData.kind)
-                                                color: Theme.textSecondary
-                                                font.pixelSize: 14
-                                            }
-                                        }
-
-                                        // Compact title & snippet
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 1
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                elide: Text.ElideRight
-                                                text: itemCard.modelData.title || ""
-                                                color: Theme.textPrimary
-                                                font.family: Theme.sansFamily
-                                                font.pixelSize: Theme.fontSizeSmall
-                                                font.weight: Theme.fontWeightStrong
-                                            }
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                elide: Text.ElideRight
-                                                text: scope.labelForKind(itemCard.modelData.kind) + " · " + (itemCard.modelData.kind === "image" ? itemCard.modelData.content : (itemCard.modelData.preview || itemCard.modelData.content || ""))
-                                                color: Theme.textMuted
-                                                font.family: Theme.sansFamily
-                                                font.pixelSize: 10
-                                            }
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Layout.topMargin: 3
-                                                spacing: 4
-
-                                                PanelButton {
-                                                    label: "Copy"
-                                                    implicitHeight: 20
-                                                    onActivated: ShelfService.copyItem(itemCard.modelData.id)
-                                                }
-
-                                                PanelButton {
-                                                    visible: itemCard.modelData.kind !== "text"
-                                                    label: "Open"
-                                                    implicitHeight: 20
-                                                    onActivated: ShelfService.openItem(itemCard.modelData.id)
-                                                }
-
-                                                Item {
-                                                    Layout.fillWidth: true
-                                                }
-
-                                                PanelButton {
-                                                    glyph: Glyphs.xmark
-                                                    implicitWidth: 22
-                                                    implicitHeight: 20
-                                                    onActivated: ShelfService.removeItem(itemCard.modelData.id)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Minimalist empty drop zone
-                            Rectangle {
-                                anchors.fill: parent
-                                visible: ShelfService.items.length === 0
-                                radius: Theme.radius
-                                color: Theme.fillTrack
-                                border.width: 1
-                                border.color: Theme.cardBorder
-
-                                Column {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 28
-                                    spacing: 8
-
-                                    IconText {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        fillBarHeight: false
-                                        text: Glyphs.folderOpen
-                                        color: Theme.textMuted
-                                        font.pixelSize: 20
-                                    }
-
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: parent.width
-                                        horizontalAlignment: Text.AlignHCenter
-                                        wrapMode: Text.WordWrap
-                                        text: "Drop files, images, links, or text"
-                                        color: Theme.textSecondary
-                                        font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontSizeSmall
-                                    }
-
-                                    PanelButton {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        label: "+ Park clipboard"
-                                        onActivated: ShelfService.parkClipboard()
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Active drag-over highlight overlay
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: panel.radius
-                        visible: dropArea.containsDrag
-                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                        border.width: 2
-                        border.color: Theme.accent
-
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            IconText {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                fillBarHeight: false
-                                text: Glyphs.plus
-                                color: Theme.textPrimary
-                                font.pixelSize: 20
-                            }
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: "Drop to park"
-                                color: Theme.textPrimary
-                                font.family: Theme.sansFamily
-                                font.pixelSize: Theme.fontSize
-                                font.weight: Theme.fontWeightStrong
-                            }
-                        }
-                    }
-                }
+    component Tile: Item {
+        id: tile
+
+        required property var modelData
+
+        readonly property bool picture: tile.modelData.kind === "image"
+
+        Item {
+            id: proxy
+
+            Drag.dragType: Drag.Automatic
+            Drag.supportedActions: Qt.CopyAction
+            Drag.active: grip.drag.active
+            Drag.mimeData: {
+                const content = tile.modelData.content;
+                if (tile.modelData.kind === "text" || tile.modelData.kind === "url")
+                    return { "text/plain": content };
+                return {
+                    "text/uri-list": "file://" + content + "\r\n",
+                    "text/plain": content
+                };
             }
+            Drag.onDragStarted: ShelfService.carrying = true
+            Drag.onDragFinished: ShelfService.carrying = false
+        }
+
+        MouseArea {
+            id: grip
+
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.OpenHandCursor
+            drag.target: proxy
+            drag.threshold: 6
+        }
+
+        Rectangle {
+            id: thumb
+
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 64
+            height: 64
+            radius: Theme.radius
+            color: Theme.fillTrack
+            clip: true
+
+            Image {
+                anchors.fill: parent
+                visible: tile.picture
+                source: tile.picture ? tile.modelData.preview : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: false
+                sourceSize: Qt.size(128, 128)
+            }
+
+            IconText {
+                anchors.centerIn: parent
+                visible: !tile.picture
+                fillBarHeight: false
+                text: root.glyphFor(tile.modelData.kind)
+                color: Theme.textSecondary
+                font.pixelSize: 22
+            }
+        }
+
+        Text {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
+            elide: Text.ElideMiddle
+            maximumLineCount: 1
+            text: tile.modelData.title || ""
+            color: Theme.textSecondary
+            font.family: Theme.sansFamily
+            font.pixelSize: Theme.fontSizeSmall
+        }
+
+        Row {
+            anchors.horizontalCenter: thumb.horizontalCenter
+            anchors.bottom: thumb.bottom
+            anchors.bottomMargin: 4
+            visible: tile.hovered
+            spacing: 4
+
+            TileButton {
+                glyph: Glyphs.copy
+                onActivated: ShelfService.copyItem(tile.modelData.id)
+            }
+
+            TileButton {
+                visible: tile.modelData.kind !== "text"
+                glyph: Glyphs.openOutside
+                onActivated: ShelfService.openItem(tile.modelData.id)
+            }
+        }
+
+        TileButton {
+            anchors.horizontalCenter: thumb.right
+            anchors.top: thumb.top
+            anchors.horizontalCenterOffset: -4
+            visible: tile.hovered
+            glyph: Glyphs.xmark
+            onActivated: ShelfService.removeItem(tile.modelData.id)
+        }
+
+        readonly property bool hovered: tilePointer.hovered
+
+        HoverHandler {
+            id: tilePointer
+        }
+    }
+
+    // Over a picture, so it brings its own background.
+    component TileButton: Rectangle {
+        id: tileButton
+
+        required property string glyph
+
+        signal activated
+
+        width: 22
+        height: 22
+        radius: Theme.pill(height)
+        color: tileMouse.containsMouse ? Theme.accent : Theme.solidCard
+
+        IconText {
+            anchors.centerIn: parent
+            fillBarHeight: false
+            text: tileButton.glyph
+            font.pixelSize: 10
+        }
+
+        MouseArea {
+            id: tileMouse
+
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: tileButton.activated()
         }
     }
 }

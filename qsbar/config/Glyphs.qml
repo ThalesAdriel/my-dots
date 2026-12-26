@@ -77,6 +77,14 @@ Singleton {
     readonly property string paintbrush: ""
     readonly property string userLock: ""
 
+    // The shelf.
+    readonly property string file: ""
+    readonly property string inbox: ""
+    readonly property string copy: ""
+    readonly property string trash: ""
+    readonly property string openOutside: ""
+    readonly property string angleUp: ""
+
     readonly property var workspaceNumerals: ({
         "1": "一",
         "2": "二",

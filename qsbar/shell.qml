@@ -44,9 +44,6 @@ ShellRoot {
     EmojiPicker {
     }
 
-    Shelf {
-    }
-
     KeyboardLock {
     }
 

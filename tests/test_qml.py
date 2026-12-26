@@ -322,6 +322,45 @@ class SettingsWindow(Wayland):
         self.assertWindows(("preferences-system", "Settings", False))
 
 
+class Shelf(Wayland):
+    """The bars of two monitors and the panel that comes down from one of them."""
+
+    monitors = 2
+
+    def use(self, *steps, **settings):
+        """What is on the shelf and the monitor it is open on, after each step."""
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml/ShelfTest.qml", target / "shell.qml")
+        shell = hashlib.md5(str(target / "shell.qml").encode()).hexdigest()
+        saved = self.tmp / f"state/quickshell/by-shell/{shell}/settings.json"
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text(json.dumps(settings))
+        output = self.launch(target / "shell.qml", TEST_STEPS=" ".join(steps), **self.wayland)
+        self.assertNotIn("TypeError", output)
+        return [state.strip() for state in re.findall(r"SHELF (.*)$", output, re.M)]
+
+    def test_comes_down_where_the_drag_is_and_leaves_with_it(self):
+        self.assertEqual(self.use("peek:2", "wait"), ["2:", ""])
+
+    def test_a_drop_stays(self):
+        self.assertEqual(self.use("peek:1", "drop:/tmp/a.png", "wait"), ["1:", "1:a.png", "1:a.png"])
+        # And is still there the next time, with the panel closed.
+        self.assertEqual(self.use("wait"), ["a.png"])
+
+    def test_hides_after_a_drop(self):
+        self.assertEqual(self.use("peek:1", "drop:/tmp/a.png", "wait", shelfAutoHideAfterDrop=True), ["1:", "1:a.png", "a.png"])
+
+    def test_several_files_and_the_last_one_out(self):
+        self.assertEqual(
+            self.use("open:1", "drop:/tmp/a.png,/tmp/b.txt", "remove", "remove"),
+            ["1:", "1:b.txt a.png", "1:a.png", ""],
+        )
+
+    def test_on_a_monitor_without_a_bar(self):
+        self.assertEqual(self.use("open:2", barMonitor="HEADLESS-1"), ["1:"])
+
+
 class WallpaperFolder(Qml):
     def open(self, folder=""):
         target = self.tmp / "qsbar"

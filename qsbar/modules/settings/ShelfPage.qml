@@ -20,19 +20,8 @@ Column {
             onToggled: Settings.shelfEnabled = !Settings.shelfEnabled
         }
 
-        ChoiceRow {
-            label: "Position"
-            applies: Settings.shelfEnabled
-            options: [
-                { value: "right", label: "Right edge" },
-                { value: "left", label: "Left edge" }
-            ]
-            current: Settings.shelfPosition
-            onPicked: value => Settings.shelfPosition = String(value)
-        }
-
         ToggleRow {
-            label: "Open automatically on drag"
+            label: "Open when something is dragged to the bar"
             applies: Settings.shelfEnabled
             checked: Settings.shelfAutoOpenOnDrag
             onToggled: Settings.shelfAutoOpenOnDrag = !Settings.shelfAutoOpenOnDrag
@@ -52,22 +41,6 @@ Column {
             onToggled: Settings.shelfShowOnHover = !Settings.shelfShowOnHover
         }
 
-        PanelMessage {
-            width: parent.width
-            visible: Settings.shelfEnabled && Settings.shelfShowOnHover && Settings.plankEnabled && Settings.plankPosition === Settings.shelfPosition && !SettingsContext.searching
-            text: "Plank is on the same edge — Shelf hover is shifted to the upper screen edge to avoid conflicts."
-        }
-
-        SliderRow {
-            label: "Width"
-            applies: Settings.shelfEnabled
-            value: Settings.shelfWidth
-            minimum: 220
-            maximum: 380
-            suffix: "px"
-            onAdjusted: newValue => Settings.shelfWidth = Math.round(newValue / 4) * 4
-        }
-
         SliderRow {
             label: "Max parked items"
             applies: Settings.shelfEnabled
@@ -82,7 +55,7 @@ Column {
         title: "Actions"
 
         ButtonRow {
-            label: ShelfService.open ? "Hide Shelf" : "Toggle Shelf"
+            label: ShelfService.open ? "Hide Shelf" : "Show Shelf"
             applies: Settings.shelfEnabled
             onTriggered: ShelfService.toggle()
         }

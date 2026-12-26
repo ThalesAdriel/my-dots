@@ -102,11 +102,9 @@ Singleton {
 
     // Floating Shelf & Keyboard Cleaning Lock.
     property alias shelfEnabled: adapter.shelfEnabled
-    property alias shelfPosition: adapter.shelfPosition
     property alias shelfAutoOpenOnDrag: adapter.shelfAutoOpenOnDrag
     property alias shelfAutoHideAfterDrop: adapter.shelfAutoHideAfterDrop
     property alias shelfShowOnHover: adapter.shelfShowOnHover
-    property alias shelfWidth: adapter.shelfWidth
     property alias shelfMaxItems: adapter.shelfMaxItems
     property alias keylockDuration: adapter.keylockDuration
     property alias keylockAutoHidePopup: adapter.keylockAutoHidePopup
@@ -227,11 +225,9 @@ Singleton {
         adapter.plankOpenNewWorkspace = false;
         adapter.plankPinnedApps = ["firefox", "kitty", "luciole"];
         adapter.shelfEnabled = true;
-        adapter.shelfPosition = "right";
         adapter.shelfAutoOpenOnDrag = true;
         adapter.shelfAutoHideAfterDrop = false;
         adapter.shelfShowOnHover = false;
-        adapter.shelfWidth = 280;
         adapter.shelfMaxItems = 12;
         adapter.keylockDuration = 60;
         adapter.keylockAutoHidePopup = false;
@@ -346,11 +342,9 @@ Singleton {
             property var plankPinnedApps: ["firefox", "kitty", "luciole"]
 
             property bool shelfEnabled: true
-            property string shelfPosition: "right"
             property bool shelfAutoOpenOnDrag: true
             property bool shelfAutoHideAfterDrop: false
             property bool shelfShowOnHover: false
-            property int shelfWidth: 280
             property int shelfMaxItems: 12
             property int keylockDuration: 60
             property bool keylockAutoHidePopup: false

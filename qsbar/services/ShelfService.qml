@@ -3,20 +3,33 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import "root:/config"
 
 Singleton {
     id: root
 
     readonly property bool enabled: Settings.shelfEnabled !== undefined ? Settings.shelfEnabled : true
-    readonly property string position: Settings.shelfPosition === "left" ? "left" : "right"
     readonly property bool autoOpenOnDrag: Settings.shelfAutoOpenOnDrag !== undefined ? Settings.shelfAutoOpenOnDrag : true
     readonly property bool autoHideAfterDrop: Settings.shelfAutoHideAfterDrop !== undefined ? Settings.shelfAutoHideAfterDrop : false
     readonly property bool showOnHover: Settings.shelfShowOnHover !== undefined ? Boolean(Settings.shelfShowOnHover) : false
-    readonly property int panelWidth: Math.max(220, Math.min(380, Settings.shelfWidth !== undefined ? Settings.shelfWidth : 280))
     readonly property int maxItems: Math.max(5, Math.min(30, Settings.shelfMaxItems !== undefined ? Settings.shelfMaxItems : 12))
 
     property bool open: false
+
+    // Brought down by the pointer or by a drag, so it leaves with them.
+    property bool brief: false
+
+    // Something is on its way from the shelf to another window.
+    property bool carrying: false
+
+    // The bar it hangs from: the one asked for, or any other when that monitor has none.
+    property string asked: ""
+    readonly property string monitor: {
+        const names = Monitors.bar.map(screen => screen.name);
+        return names.indexOf(root.asked) !== -1 ? root.asked : names[0] || "";
+    }
+
     property alias items: adapter.items
     property string statusMessage: ""
     property int _seq: 0
@@ -27,7 +40,19 @@ Singleton {
             adapter.items = current.slice(0, root.maxItems);
     }
 
-    function openShelf(): void {
+    // Under the bar of a monitor, or of the one in use with "", until it is closed.
+    function openShelf(monitor: string): void {
+        root.asked = monitor || (Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "");
+        root.brief = false;
+        root.open = true;
+    }
+
+    // Only for as long as the pointer or a drag stays there.
+    function peek(monitor: string): void {
+        if (root.open)
+            return;
+        root.asked = monitor;
+        root.brief = true;
         root.open = true;
     }
 
@@ -36,7 +61,10 @@ Singleton {
     }
 
     function toggle(): void {
-        root.open = !root.open;
+        if (root.open)
+            root.closeShelf();
+        else
+            root.openShelf("");
     }
 
     function flashStatus(msg: string): void {
@@ -138,9 +166,11 @@ Singleton {
             return false;
 
         let added = 0;
-        if (drop.hasUrls && drop.urls && drop.urls.length > 0) {
-            for (let i = 0; i < drop.urls.length; i++) {
-                root.addUrl(String(drop.urls[i]));
+        if (drop.hasUrls) {
+            // The list comes empty with no desktop portal running, and the text has the same paths.
+            const urls = drop.urls.length > 0 ? drop.urls.map(String) : (drop.text || "").split(/\r?\n/);
+            for (const url of urls.filter(line => line !== "" && !line.startsWith("#"))) {
+                root.addUrl(url);
                 added += 1;
             }
         } else if (drop.hasText && drop.text) {
@@ -155,6 +185,7 @@ Singleton {
         }
 
         if (added > 0) {
+            root.brief = false;
             root.flashStatus(added === 1 ? "Parked 1 item" : "Parked " + added + " items");
             if (root.autoHideAfterDrop)
                 autoHideTimer.restart();
@@ -213,11 +244,38 @@ Singleton {
                 next.push(list[i]);
         }
         adapter.items = next;
+        if (next.length === 0)
+            root.closeShelf();
     }
 
     function clearAll(): void {
         adapter.items = [];
-        root.flashStatus("Shelf cleared");
+        root.closeShelf();
+    }
+
+    IpcHandler {
+        target: "shelf"
+
+        function toggle(): void {
+            root.toggle();
+        }
+
+        function open(): void {
+            root.openShelf("");
+        }
+
+        function close(): void {
+            root.closeShelf();
+        }
+
+        function parkClipboard(): void {
+            root.openShelf("");
+            root.parkClipboard();
+        }
+
+        function clear(): void {
+            root.clearAll();
+        }
     }
 
     Timer {

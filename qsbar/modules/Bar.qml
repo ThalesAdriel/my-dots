@@ -158,6 +158,12 @@ PanelWindow {
             DateField {
             }
         }
+
+        Shelf {
+            anchors.fill: parent
+            monitor: root.screen ? root.screen.name : ""
+            clock: centerGroup
+        }
     }
 
     OuterCorner {

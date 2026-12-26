@@ -14,6 +14,9 @@ PanelWindow {
     required property Item anchorItem
     property bool alignRight: false
     readonly property int gap: Settings.panelGap
+
+    // Whether a click anywhere else puts it away.
+    property bool grabs: true
     property bool shown: false
     property bool dismissing: false
     property bool rendered: false
@@ -182,7 +185,7 @@ PanelWindow {
 
         HyprlandFocusGrab {
             windows: [root]
-            active: root.shown && root.visible
+            active: root.grabs && root.shown && root.visible
             onCleared: {
                 root.shown = false;
                 root.dismissing = true;
