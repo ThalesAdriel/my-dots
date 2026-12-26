@@ -161,7 +161,7 @@ class PlankMonitor(Qml):
 
     def click(self, monitor, *windows):
         clients = [
-            {"address": f"0x{address}", "mapped": True, "class": "testapp", "title": address, "pid": 100,
+            {"address": f"0x{address}", "mapped": True, "class": "kitty" if address[0] == "c" else "testapp", "title": address, "pid": 100,
              "monitor": on, "workspace": {"id": on + 1}, "focusHistoryID": order if focused else order + 1}
             for order, (address, on, focused) in enumerate(windows)
         ]
@@ -172,7 +172,8 @@ class PlankMonitor(Qml):
         target = self.tmp / "qsbar"
         shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
         shutil.copy(REPO / "tests/qml/PlankTest.qml", target / "shell.qml")
-        self.launch(target / "shell.qml", TEST_MONITOR=str(monitor), QT_QPA_PLATFORM="offscreen")
+        output = self.launch(target / "shell.qml", TEST_MONITOR=str(monitor), QT_QPA_PLATFORM="offscreen")
+        self.items = {int(on): items.split() for on, items in re.findall(r"ITEMS (-?\d) (.*)$", output, re.M)}
         asked = set(re.findall(r"address:0x(\w+)", log.read_text()))
         self.assertEqual(len(asked), 1, log.read_text())
         return asked.pop()
@@ -193,6 +194,13 @@ class PlankMonitor(Qml):
 
     def test_focused_on_the_other_monitor(self):
         self.assertEqual(self.click(1, ("a1", 0, True), ("a2", 0, False), ("b1", 1, False)), "b1")
+
+    def test_only_the_windows_of_each_monitor(self):
+        # kitty is one of the pinned apps, which stay on every monitor.
+        self.click(1, ("b1", 1, True), ("c1", 0, False), ("b2", 1, False))
+        self.assertEqual(self.items[-1], ["firefox:0", "kitty:1", "luciole:0", "testapp:2"])
+        self.assertEqual(self.items[0], ["firefox:0", "kitty:1", "luciole:0"])
+        self.assertEqual(self.items[1], ["firefox:0", "kitty:0", "luciole:0", "testapp:2"])
 
 
 class Monitors(Wayland):

@@ -14,6 +14,7 @@ Singleton {
     readonly property bool enabled: Settings.plankEnabled !== undefined ? Boolean(Settings.plankEnabled) : false
     readonly property bool autoHide: Settings.plankAutoHide !== undefined ? Boolean(Settings.plankAutoHide) : false
     readonly property bool reservesSpace: !root.autoHide && !Settings.plankOverWindows
+    readonly property bool perMonitor: Settings.plankPerMonitor
     readonly property int iconSize: Settings.plankIconSize !== undefined ? Math.max(28, Math.min(72, Math.round(Number(Settings.plankIconSize) || 44))) : 44
     readonly property string position: {
         const raw = Settings.plankPosition !== undefined ? String(Settings.plankPosition).toLowerCase() : "bottom";
@@ -110,7 +111,10 @@ for name in "$@"; do
 done`
 
     // Unified list of dock entries: pinned apps, optional separator, then unpinned running apps.
-    readonly property var dockItems: {
+    readonly property var dockItems: root.itemsOn(-1)
+
+    // The same list with only the windows of one monitor, by its Hyprland id, or of all of them with -1.
+    function itemsOn(monitor: int): var {
         const _rev = root.revision;
         const _pinned = root.pinnedApps;
         const _clients = root.clients;
@@ -121,6 +125,7 @@ done`
         void (_cache);
         void (_apps);
 
+        const here = win => monitor < 0 || win.monitor === monitor;
         const groups = {};
         const groupOrder = [];
 
@@ -141,15 +146,10 @@ done`
                     appId: entry && entry.id ? String(entry.id) : cls,
                     rawClass: cls,
                     entry: entry,
-                    windows: [],
-                    focused: false
+                    windows: []
                 };
                 groupOrder.push(key);
             }
-
-            const isFocused = Number(c.focusHistoryID) === 0;
-            if (isFocused)
-                groups[key].focused = true;
 
             groups[key].windows.push({
                 address: String(c.address),
@@ -158,7 +158,7 @@ done`
                 workspaceId: c.workspace ? Number(c.workspace.id) : 0,
                 monitor: Number(c.monitor !== undefined ? c.monitor : -1),
                 focusHistoryID: Number(c.focusHistoryID !== undefined ? c.focusHistoryID : 999),
-                focused: isFocused
+                focused: Number(c.focusHistoryID) === 0
             });
         }
 
@@ -193,7 +193,7 @@ done`
             const displayName = resolvedEntry && resolvedEntry.name ? String(resolvedEntry.name) : root.prettyName(rawPin);
             const execCmd = root.formatCommand(resolvedEntry, rawPin);
             const iconUrl = root.resolveIcon(resolvedEntry, rawPin);
-            const wins = grp ? grp.windows : [];
+            const wins = grp ? grp.windows.filter(here) : [];
 
             pinnedSection.push({
                 isSeparator: false,
@@ -206,8 +206,9 @@ done`
                 exec: execCmd,
                 pinned: true,
                 running: wins.length > 0,
-                focused: grp ? grp.focused : false,
+                focused: wins.some(w => w.focused),
                 windowCount: wins.length,
+                openCount: grp ? grp.windows.length : 0,
                 windows: wins,
                 launching: Boolean(_launching[key] || _launching[altKey])
             });
@@ -219,6 +220,9 @@ done`
             if (claimedKeys[gKey])
                 continue;
             const grp = groups[gKey];
+            const wins = grp.windows.filter(here);
+            if (wins.length === 0)
+                continue;
             const resolvedEntry = grp.entry;
             const displayName = resolvedEntry && resolvedEntry.name ? String(resolvedEntry.name) : root.prettyName(grp.rawClass);
             const execCmd = root.formatCommand(resolvedEntry, grp.rawClass);
@@ -234,9 +238,10 @@ done`
                 exec: execCmd,
                 pinned: false,
                 running: true,
-                focused: grp.focused,
-                windowCount: grp.windows.length,
-                windows: grp.windows,
+                focused: wins.some(w => w.focused),
+                windowCount: wins.length,
+                openCount: grp.windows.length,
+                windows: wins,
                 launching: Boolean(_launching[gKey])
             });
         }
@@ -556,7 +561,7 @@ done`
     function launchItem(item: var): void {
         if (!item || item.isSeparator)
             return;
-        root.setLaunching(item.key, item.windowCount || 0);
+        root.setLaunching(item.key, item.openCount || 0);
         const cmd = String(item.exec || "").trim();
 
         if (root.openNewWorkspace) {

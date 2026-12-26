@@ -87,6 +87,7 @@ Singleton {
     property alias plankEnabled: adapter.plankEnabled
     property alias plankAutoHide: adapter.plankAutoHide
     property alias plankOverWindows: adapter.plankOverWindows
+    property alias plankPerMonitor: adapter.plankPerMonitor
     property alias plankIconSize: adapter.plankIconSize
     property alias plankPosition: adapter.plankPosition
     property alias plankMagnification: adapter.plankMagnification
@@ -212,6 +213,7 @@ Singleton {
         adapter.plankEnabled = false;
         adapter.plankAutoHide = false;
         adapter.plankOverWindows = false;
+        adapter.plankPerMonitor = false;
         adapter.plankMonitor = "";
         adapter.plankIconSize = 44;
         adapter.plankPosition = "bottom";
@@ -329,6 +331,7 @@ Singleton {
             property bool plankEnabled: false
             property bool plankAutoHide: false
             property bool plankOverWindows: false
+            property bool plankPerMonitor: false
             property string plankMonitor: ""
             property int plankIconSize: 44
             property string plankPosition: "bottom"

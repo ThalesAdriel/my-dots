@@ -230,6 +230,7 @@ Scope {
 
             readonly property var hyprMonitor: Hyprland.monitorFor(dockWindow.screen)
             readonly property int monitorId: dockWindow.hyprMonitor ? dockWindow.hyprMonitor.id : -1
+            readonly property var dockItems: PlankService.perMonitor ? PlankService.itemsOn(dockWindow.monitorId) : PlankService.dockItems
 
             readonly property bool plankEnabled: PlankService.enabled
             readonly property bool autoHide: PlankService.autoHide
@@ -310,7 +311,7 @@ Scope {
             implicitHeight: dockWindow.isVertical ? Math.max(dockPill.height + 80, 240) : (dockWindow.dockThickness + dockWindow.edgeMargin + dockWindow.liftHeadroom + dockWindow.tooltipHeadroom)
             color: "transparent"
 
-            visible: dockWindow.plankEnabled && PlankService.dockItems.length > 0
+            visible: dockWindow.plankEnabled && dockWindow.dockItems.length > 0
 
             mask: Region {
                 item: dockWindow.dockRevealed ? dockHitbox : edgeTrigger
@@ -500,12 +501,12 @@ Scope {
                     id: iconFlow
 
                     anchors.centerIn: parent
-                    columns: dockWindow.isVertical ? 1 : Math.max(1, PlankService.dockItems.length)
+                    columns: dockWindow.isVertical ? 1 : Math.max(1, dockWindow.dockItems.length)
                     spacing: dockWindow.dockSpacing
 
                     Repeater {
                         model: ScriptModel {
-                            values: PlankService.dockItems
+                            values: dockWindow.dockItems
                         }
 
                         delegate: Item {

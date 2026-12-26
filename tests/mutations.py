@@ -51,6 +51,7 @@ MUTATIONS = [
     ("theme installed but not used", "install.sh", "    use_theme\n", "", "test_install.Theme.test_installs_the_red_variant_and_turns_it_on"),
     ("Plank ignores the monitor", "qsbar/services/PlankService.qml", "const wins = root.windowsFrom(item, monitor);", "const wins = item.windows || [];", "test_qml.PlankMonitor.test_window_of_the_clicked_monitor_wins"),
     ("Plank stays on the focused window", "qsbar/services/PlankService.qml", "wins.find(w => !w.focused) || wins[0]", "wins[0]", "test_qml.PlankMonitor.test_next_window_stays_on_the_monitor"),
+    ("every monitor has every window", "qsbar/services/PlankService.qml", "monitor < 0 || win.monitor === monitor", "true", "test_qml.PlankMonitor.test_only_the_windows_of_each_monitor"),
     ("bar on every monitor", "qsbar/shell.qml", "model: Monitors.bar", "model: Quickshell.screens", "test_qml.Monitors.test_each_on_the_monitor_i_picked"),
     ("Plank on every monitor", "qsbar/modules/Plank.qml", "Monitors.plank : []", "Quickshell.screens : []", "test_qml.Monitors.test_each_on_the_monitor_i_picked"),
     ("nothing left when the monitor is unplugged", "qsbar/services/Monitors.qml", "picked.length > 0 ? picked : connected.slice(0, 1)", "picked", "test_qml.Monitors.test_an_unplugged_monitor_comes_back"),

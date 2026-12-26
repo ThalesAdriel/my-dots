@@ -259,6 +259,13 @@ Column {
                 onPicked: value => Settings.plankMonitor = value
             }
 
+            ToggleRow {
+                label: "Only the windows of each monitor"
+                applies: Settings.plankEnabled && Quickshell.screens.length > 1
+                checked: Settings.plankPerMonitor
+                onToggled: Settings.plankPerMonitor = !Settings.plankPerMonitor
+            }
+
             ChoiceRow {
                 label: "Windows and the dock"
                 applies: Settings.plankEnabled

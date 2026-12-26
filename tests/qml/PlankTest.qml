@@ -3,7 +3,7 @@ import Quickshell
 import "root:/config"
 import "root:/services"
 
-// Clicks an app of the Plank on one monitor, with the windows hyprctl reports.
+// Says what the Plank has on each monitor, and clicks an app on one of them, with the windows hyprctl reports.
 ShellRoot {
     Component.onCompleted: {
         Settings.plankKeepMouse = true;
@@ -20,6 +20,8 @@ ShellRoot {
             if (!item)
                 return;
             running = false;
+            for (const monitor of [-1, 0, 1])
+                console.log("ITEMS " + monitor + " " + PlankService.itemsOn(monitor).filter(entry => !entry.isSeparator).map(entry => entry.key + ":" + entry.windowCount).join(" "));
             PlankService.activateItem(item, Number(Quickshell.env("TEST_MONITOR")));
             done.start();
         }
