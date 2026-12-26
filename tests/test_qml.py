@@ -325,17 +325,21 @@ class IconSpacing(Wayland):
         edges = []
         for x, wide in modules:
             columns = light[x:x + wide]
-            drawn = [x + i for i, value in enumerate(columns) if value > max(columns) * 0.35]
+            drawn = [i for i, value in enumerate(columns) if value]
             self.assertTrue(drawn, f"nothing drawn at {x}")
-            edges.append((drawn[0], drawn[-1] + 1))
-        return [after[0] - before[1] for before, after in zip(edges, edges[1:])]
+            # A faint column at the edge is only partly covered by the icon.
+            first, last = (columns[i] / max(columns) for i in (drawn[0], drawn[-1]))
+            edges.append((x + drawn[0] + 1 - first, x + drawn[-1] + last))
+        return [round(after[0] - before[1], 1) for before, after in zip(edges, edges[1:])]
 
     def test_same_gap_between_all_icons(self):
         for size, padding in ((12, 3), (12, 0), (18, 3), (14, 8)):
             with self.subTest(size=size, padding=padding):
                 gaps = self.gaps(size, padding)
                 # Each icon sits on whole pixels, so away from the default size both ends of a gap can be one off.
-                self.assertLessEqual(max(gaps) - min(gaps), 2 if size == 12 and padding == 3 else 3, gaps)
+                # The same goes for the icons of another font, when Font Awesome is not installed.
+                default = size == 12 and padding == 3 and "Awesome" in self.run_ok(["fc-list"])
+                self.assertLessEqual(max(gaps) - min(gaps), 2 if default else 3, gaps)
 
 
 class TrayDrag(Wayland):

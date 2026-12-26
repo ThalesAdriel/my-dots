@@ -10,7 +10,8 @@ ShellRoot {
         Rectangle {
             id: bar
 
-            width: row.width
+            // The picture has whole pixels, and would be stretched to them.
+            width: Math.ceil(row.width)
             height: row.height
             color: "black"
 
@@ -27,8 +28,6 @@ ShellRoot {
                 }
                 Volume {
                 }
-                NotificationBell {
-                }
                 VpnIndicator {
                 }
                 NetworkIndicator {
@@ -36,6 +35,8 @@ ShellRoot {
                 BluetoothIndicator {
                 }
                 BatteryIndicator {
+                }
+                NotificationBell {
                 }
                 DateField {
                 }

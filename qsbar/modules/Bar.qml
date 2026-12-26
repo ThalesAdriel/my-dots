@@ -127,9 +127,6 @@ PanelWindow {
             Volume {
             }
 
-            NotificationBell {
-            }
-
             // The remaining optional modules, off until switched on in bar settings, through a Loader rather than a visible binding.
             Loader {
                 active: Settings.showVpn || (Settings.showNetwork && Network.vpnConnected)
@@ -153,6 +150,9 @@ PanelWindow {
                 active: Settings.showBattery
                 visible: active
                 source: "root:/modules/BatteryIndicator.qml"
+            }
+
+            NotificationBell {
             }
 
             DateField {
