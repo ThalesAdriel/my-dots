@@ -8,6 +8,7 @@ import Quickshell.Hyprland
 import "root:/config"
 import "root:/components"
 import "root:/services"
+import "root:/modules/settings"
 
 // Settings as a window of its own in the middle of the screen.
 Scope {
@@ -707,6 +708,9 @@ Scope {
                     function reveal(item: Item): void {
                         let inside = false;
                         for (let node = item; node; node = node.parent) {
+                            // Already in view, wherever the page is.
+                            if (node.pinned === true)
+                                return;
                             if (node === pageArea.contentItem) {
                                 inside = true;
                                 break;
@@ -717,9 +721,9 @@ Scope {
 
                         const top = item.mapToItem(pageArea.contentItem, 0, 0).y;
                         const bottomLimit = Math.max(pageArea.contentHeight - pageArea.height, 0);
-                        if (top < pageArea.contentY + 8) {
+                        if (top < pageArea.contentY + SettingsContext.pinnedHeight + 8) {
                             smoothScrollAnim.stop();
-                            pageArea.contentY = Math.max(top - 16, 0);
+                            pageArea.contentY = Math.max(top - SettingsContext.pinnedHeight - 16, 0);
                             pageArea.smoothTargetY = pageArea.contentY;
                         } else if (top + item.height > pageArea.contentY + pageArea.height - 8) {
                             smoothScrollAnim.stop();

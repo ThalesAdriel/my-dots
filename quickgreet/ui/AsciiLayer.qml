@@ -1,13 +1,18 @@
 import QtQuick
-import qs.config
 import "ascii.js" as Ascii
 
 // The animated layer between the wallpaper and the card.
+// Told what to draw rather than reading Config, because the preview in qsbar's settings loads this file too.
 Item {
     id: root
 
-    readonly property var effect: Config.entry(Ascii.effects, Config.animation)
-    readonly property var palette: Config.ramp
+    property string animation: "none"
+    property int speed: 100
+    property var palette: []
+    property string fontFamily: "monospace"
+    property int cellSize: 14
+
+    readonly property var effect: Object.prototype.hasOwnProperty.call(Ascii.effects, root.animation) ? Ascii.effects[root.animation] : null
 
     // Whole pixels, so the atlas and the screen line up texel for texel and the glyphs stay sharp.
     readonly property int cellWidth: Math.ceil(em.advanceWidth)
@@ -16,8 +21,6 @@ Item {
     readonly property int rows: root.cellHeight > 0 ? Math.ceil(root.height / root.cellHeight) : 0
 
     property var grid: null
-
-    opacity: Config.animationOpacity
 
     // A new grid whenever the effect or the size changes, once per burst of changes.
     function reset() {
@@ -39,8 +42,8 @@ Item {
     FontMetrics {
         id: metrics
 
-        font.family: Config.monoFamily
-        font.pixelSize: Config.cellSize
+        font.family: root.fontFamily
+        font.pixelSize: root.cellSize
     }
 
     // A property rather than metrics.advanceWidth("M").
@@ -53,7 +56,7 @@ Item {
 
     // Speed is how often a frame is drawn rather than how far each one moves.
     Timer {
-        interval: Math.max(16, Math.round(100000 / ((root.effect ? root.effect.fps : 20) * Config.animationSpeed)))
+        interval: Math.max(16, Math.round(100000 / ((root.effect ? root.effect.fps : 20) * root.speed)))
         repeat: true
         running: root.grid !== null && canvas.available
         triggeredOnStart: true

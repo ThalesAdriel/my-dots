@@ -16,6 +16,10 @@ Singleton {
     property alias color: adapter.color
     readonly property string wallpaper: adapter.wallpaper
     readonly property string avatar: adapter.avatar
+
+    // The copies the greeter shows, new ones after every pick.
+    readonly property string wallpaperCopied: adapter.wallpaper !== "" ? "file://" + root.dir + "/wallpaper?" + adapter.stamp : ""
+    readonly property string avatarCopied: adapter.avatar !== "" ? "file://" + root.dir + "/avatar?" + adapter.stamp : ""
     property alias dim: adapter.dim
     property alias blur: adapter.blur
     property alias theme: adapter.theme
@@ -46,6 +50,89 @@ Singleton {
     property string lastError: ""
 
     readonly property var themes: ["system", "dracula", "catppuccin", "nord", "tokyo-night", "gruvbox", "solarized", "monochrome"]
+
+    // The colours of those themes, as quickgreet/config/Config.qml has them, for the preview to draw with.
+    readonly property var palettes: ({
+            dracula: {
+                bg: "#282a36",
+                active: "#44475a",
+                primary: "#bd93f9",
+                secondary: "#8be9fd",
+                accent: "#50fa7b",
+                fg: "#f8f8f2",
+                muted: "#6272a4"
+            },
+            catppuccin: {
+                bg: "#1e1e2e",
+                active: "#313244",
+                primary: "#cba6f7",
+                secondary: "#89b4fa",
+                accent: "#a6e3a1",
+                fg: "#cdd6f4",
+                muted: "#a6adc8"
+            },
+            nord: {
+                bg: "#2e3440",
+                active: "#3b4252",
+                primary: "#81a1c1",
+                secondary: "#88c0d0",
+                accent: "#8fbcbb",
+                fg: "#eceff4",
+                muted: "#d8dee9"
+            },
+            "tokyo-night": {
+                bg: "#1a1b26",
+                active: "#24283b",
+                primary: "#7aa2f7",
+                secondary: "#bb9af7",
+                accent: "#9ece6a",
+                fg: "#c0caf5",
+                muted: "#565f89"
+            },
+            gruvbox: {
+                bg: "#282828",
+                active: "#3c3836",
+                primary: "#fe8019",
+                secondary: "#8ec07c",
+                accent: "#fabd2f",
+                fg: "#ebdbb2",
+                muted: "#bdae93"
+            },
+            solarized: {
+                bg: "#002b36",
+                active: "#073642",
+                primary: "#268bd2",
+                secondary: "#2aa198",
+                accent: "#859900",
+                fg: "#fdf6e3",
+                muted: "#93a1a1"
+            },
+            monochrome: {
+                bg: "#1a1a1a",
+                active: "#2a2a2a",
+                primary: "#ffffff",
+                secondary: "#cccccc",
+                accent: "#888888",
+                fg: "#ffffff",
+                muted: "#666666"
+            }
+        })
+    readonly property var palette: root.palettes[adapter.theme] || ({
+            bg: Settings.surfaceColor,
+            active: Qt.tint(Settings.surfaceColor, Qt.rgba(1, 1, 1, 0.08)),
+            primary: Settings.accentColor,
+            secondary: root.mix(Settings.accentColor, "#ffffff", 0.35),
+            accent: Settings.accentColor,
+            fg: "#ffffff",
+            muted: "#8c8c8c"
+        })
+
+    // Dimmest to brightest, what the animations are drawn in.
+    readonly property var ramp: {
+        const p = root.palette;
+        return [root.mix(p.bg, p.secondary, 0.45), p.secondary, root.mix(p.secondary, p.primary, 0.5), p.primary, p.accent, p.fg];
+    }
+
     readonly property var animations: ["none", "matrix", "rain", "fireworks", "aquarium", "spiral"]
 
     // From nothing at all, through the two bars of the mockup, to a whole frame and the plainer characters it can be drawn in.
@@ -56,6 +143,10 @@ Singleton {
             "tokyo-night": "Tokyo Night",
             "ascii": "ASCII"
         })
+
+    function mix(from: color, to: color, amount: real): color {
+        return Qt.rgba(from.r + (to.r - from.r) * amount, from.g + (to.g - from.g) * amount, from.b + (to.b - from.b) * amount, 1);
+    }
 
     // What the pickers show for a value: its own label, or the name with its first letter up.
     function label(value: string): string {

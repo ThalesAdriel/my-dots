@@ -7,6 +7,10 @@ import "root:/components"
 import "root:/services"
 
 Column {
+    id: page
+
+    property string tab: "background"
+
     spacing: 18
 
     // The desktop's wallpaper too, which the button under the grid offers.
@@ -22,8 +26,47 @@ Column {
         text: "quicklock.json is there but could not be read. Nothing on this page is saved until it is fixed by hand."
     }
 
+    PinnedHeader {
+        LockPreview {
+            current: page.tab
+            onPicked: part => page.tab = part
+        }
+
+        SubTabs {
+            tabs: [
+                {
+                    value: "background",
+                    label: "Background"
+                },
+                {
+                    value: "clock",
+                    label: "Clock"
+                },
+                {
+                    value: "avatar",
+                    label: "Avatar"
+                },
+                {
+                    value: "password",
+                    label: "Password"
+                },
+                {
+                    value: "user",
+                    label: "User"
+                },
+                {
+                    value: "behaviour",
+                    label: "Behaviour"
+                }
+            ]
+            current: page.tab
+            onPicked: value => page.tab = value
+        }
+    }
+
     Group {
         title: "Wallpaper"
+        shown: page.tab === "background"
 
         WallpaperGrid {
             selected: [LockConfig.expand(LockConfig.wallpaper)]
@@ -54,6 +97,7 @@ Column {
 
     Group {
         title: "Background effects"
+        shown: page.tab === "background"
 
         SliderRow {
             label: "Dim"
@@ -95,6 +139,7 @@ Column {
     // quicklock reads a negative radius as fully round.
     Group {
         title: "Password field"
+        shown: page.tab === "password"
 
         SliderRow {
             label: "Corner radius"
@@ -121,6 +166,7 @@ Column {
         readonly property int roundAt: Math.round(LockConfig.avatarSize / 2) + 1
 
         title: "Avatar"
+        shown: page.tab === "avatar"
 
         FieldRow {
             label: "Picture"
@@ -141,15 +187,6 @@ Column {
         }
 
         SliderRow {
-            label: "Height above centre"
-            value: LockConfig.avatarOffset
-            minimum: 0
-            maximum: 400
-            suffix: "px"
-            onAdjusted: newValue => LockConfig.avatarOffset = Math.round(newValue)
-        }
-
-        SliderRow {
             label: "Corner radius"
             value: LockConfig.avatarRounding < 0 ? avatarGroup.roundAt : Math.min(LockConfig.avatarRounding, avatarGroup.roundAt)
             minimum: 0
@@ -161,6 +198,16 @@ Column {
 
     Group {
         title: "Clock"
+        shown: page.tab === "clock"
+
+        SliderRow {
+            label: "Clock size"
+            value: LockConfig.clockSize
+            minimum: 24
+            maximum: 200
+            suffix: "px"
+            onAdjusted: newValue => LockConfig.clockSize = Math.round(newValue)
+        }
 
         FieldRow {
             label: "Time format"
@@ -189,6 +236,7 @@ Column {
 
     Group {
         title: "Behaviour"
+        shown: page.tab === "behaviour"
 
         ToggleRow {
             label: "Keep the screen awake while locked"
@@ -221,6 +269,22 @@ Column {
             visible: LockConfig.pamError !== "" && !SettingsContext.searching
             warning: true
             text: LockConfig.pamError
+        }
+    }
+
+    Group {
+        title: "Position"
+        shown: page.tab !== "background" && page.tab !== "behaviour"
+
+        PanelMessage {
+            width: parent.width
+            visible: !SettingsContext.searching
+            text: "Drag it on the preview, or click it and use the arrow keys, with Shift for bigger steps. The clock and the avatar also have a corner to pull."
+        }
+
+        ButtonRow {
+            label: "Put everything back in place"
+            onTriggered: LockConfig.restorePlaces()
         }
     }
 
