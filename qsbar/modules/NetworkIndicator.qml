@@ -6,12 +6,22 @@ import "root:/services"
 BarButton {
     id: root
 
+    // A computer without Wi-Fi has no page for it.
+    readonly property bool onWifi: Network.wifiDevice !== null && !Network.wired
+
     highlighted: networkPopup.shown
 
     onPrimaryClicked: networkPopup.toggle()
-    onSecondaryClicked: {
-        if (Network.available)
-            Network.setWifiRadio(!Network.wifiRadio);
+    onSecondaryClicked: contextMenu.openUnder(root, [
+        {
+            label: root.onWifi ? "Wi-Fi settings" : "Network settings",
+            icon: Glyphs.gear,
+            action: () => UiState.settingsPageAsked(root.onWifi ? "wifi" : "network")
+        }
+    ])
+
+    ContextMenu {
+        id: contextMenu
     }
 
     IconStack {
@@ -118,7 +128,7 @@ BarButton {
 
     BarTooltip {
         anchorItem: root
-        shown: root.containsMouse && !networkPopup.shown
+        shown: root.containsMouse && !networkPopup.shown && !contextMenu.shown
         text: Network.summary
     }
 }

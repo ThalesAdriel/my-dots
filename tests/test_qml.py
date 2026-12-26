@@ -299,6 +299,27 @@ class BatteryIcon(Wayland):
         self.assertEqual(self.icon("inside", BAT0=self.battery("Charging", 50), AC={"type": "Mains", "online": 1}), "bolt outside")
 
 
+class RightClick(Wayland):
+    def click(self, icon, devices="[]"):
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        network = target / "services/Network.qml"
+        text, count = re.subn(r"property var devices: \[\]", f"property var devices: {devices}", network.read_text())
+        self.assertEqual(count, 1)
+        network.write_text(text)
+        shutil.copy(REPO / "tests/qml/MenuTest.qml", target / "shell.qml")
+        output = self.launch(target / "shell.qml", TEST_ICON=icon, **self.wayland)
+        return re.search(r"MENU (.*)$", output, re.M).group(1), re.search(r"SETTINGS (.*)$", output, re.M).group(1)
+
+    def test_bluetooth(self):
+        self.assertEqual(self.click("bluetooth"), ("true Bluetooth settings", "true bluetooth"))
+
+    def test_network(self):
+        wifi, cable = '{ type: "wifi", state: "disconnected" }', '{ type: "ethernet", state: "connected" }'
+        self.assertEqual(self.click("network", f"[{wifi}]"), ("true Wi-Fi settings", "true wifi"))
+        self.assertEqual(self.click("network", f"[{cable}]"), ("true Network settings", "true network"))
+
+
 class IconSpacing(Wayland):
     def gaps(self, size, padding):
         """The black between the drawn edges of each icon and the next one, in pixels."""

@@ -49,6 +49,12 @@ Scope {
         root.shown = true;
     }
 
+    // Below a button of the bar.
+    function openUnder(button: Item, menuItems: var): void {
+        const window = button.QsWindow.window;
+        root.openAt(window ? window.screen : null, button.mapToItem(null, 0, 0).x, Theme.barHeight + 6, menuItems);
+    }
+
     function openAbove(targetScreen: var, centerX: real, bottomGap: real, menuItems: var): void {
         if (targetScreen)
             root.screen = targetScreen;

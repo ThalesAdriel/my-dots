@@ -51,6 +51,8 @@ MUTATIONS = [
     ("theme installed but not used", "install.sh", "    use_theme\n", "", "test_install.Theme.test_installs_the_red_variant_and_turns_it_on"),
     ("Plank ignores the monitor", "qsbar/services/PlankService.qml", "const wins = root.windowsFrom(item, monitor);", "const wins = item.windows || [];", "test_qml.PlankMonitor.test_window_of_the_clicked_monitor_wins"),
     ("Plank stays on the focused window", "qsbar/services/PlankService.qml", "wins.find(w => !w.focused) || wins[0]", "wins[0]", "test_qml.PlankMonitor.test_next_window_stays_on_the_monitor"),
+    ("right click opens no page", "qsbar/modules/SettingsWindow.qml", "            scope.showPage(page);\n            UiState.settingsOpen = true;\n", "", "test_qml.RightClick.test_bluetooth"),
+    ("cable opens the Wi-Fi page", "qsbar/modules/NetworkIndicator.qml", "Network.wifiDevice !== null && !Network.wired", "true", "test_qml.RightClick.test_network"),
     ("missing wallpaper folder looks empty", "qsbar/services/Wallpaper.qml", 'echo "e does not exist"; ', "", "test_qml.WallpaperFolder.test_missing_folder_is_not_an_empty_one"),
     ("old default wallpaper folder", "qsbar/config/Settings.qml", '"~/.config/wallpapers"', '"~/Pictures/wallpapers"', "test_qml.WallpaperFolder.test_default_is_where_the_installer_puts_them"),
     ("$HOME not expanded", "qsbar/config/Paths.qml", "~|\\$HOME|", "~|", "test_qml.WallpaperFolder.test_home_can_be_written_in_any_way"),

@@ -9,9 +9,16 @@ BarButton {
     highlighted: bluetoothPopup.shown
 
     onPrimaryClicked: bluetoothPopup.toggle()
-    onSecondaryClicked: {
-        if (Bluetooth.available)
-            Bluetooth.setPowered(!Bluetooth.powered);
+    onSecondaryClicked: contextMenu.openUnder(root, [
+        {
+            label: "Bluetooth settings",
+            icon: Glyphs.gear,
+            action: () => UiState.settingsPageAsked("bluetooth")
+        }
+    ])
+
+    ContextMenu {
+        id: contextMenu
     }
 
     IconStack {
@@ -72,7 +79,7 @@ BarButton {
 
     BarTooltip {
         anchorItem: root
-        shown: root.containsMouse && !bluetoothPopup.shown
+        shown: root.containsMouse && !bluetoothPopup.shown && !contextMenu.shown
         text: Bluetooth.summary
     }
 }

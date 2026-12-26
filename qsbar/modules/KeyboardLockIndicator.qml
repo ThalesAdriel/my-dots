@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import "root:/config"
 import "root:/components"
 import "root:/services"
@@ -12,9 +11,6 @@ BarButton {
     readonly property int configuredDuration: KeyboardLockService.defaultDuration
 
     function openContextMenu(): void {
-        const win = root.QsWindow.window;
-        const pos = root.mapToItem(null, 0, root.height);
-        const targetScreen = win ? win.screen : null;
         const items = [
             { label: "Lock: Infinite (∞)", action: "lock-0", checked: root.configuredDuration <= 0 },
             { label: "Lock: 30 seconds", action: "lock-30", checked: root.configuredDuration === 30 },
@@ -25,7 +21,7 @@ BarButton {
             { label: "Unlock now", action: "unlock", enabled: root.locked },
             { label: "Hide from bar", action: "hide", destructive: true }
         ];
-        contextMenu.openAt(targetScreen, pos.x, Theme.barHeight + 6, items);
+        contextMenu.openUnder(root, items);
     }
 
     onPrimaryClicked: KeyboardLockService.toggle()

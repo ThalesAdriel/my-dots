@@ -230,6 +230,11 @@ Scope {
             if (!scope.open)
                 Qt.callLater(gc);
         }
+
+        function onSettingsPageAsked(page: string): void {
+            scope.showPage(page);
+            UiState.settingsOpen = true;
+        }
     }
 
     // Lazy PanelWindow: 0 QQuickWindow / Wayland EGL swapchain RAM when Settings is closed.
