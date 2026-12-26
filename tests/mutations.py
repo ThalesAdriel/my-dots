@@ -58,6 +58,13 @@ MUTATIONS = [
     ("charger not read", "qsbar/services/Battery.qml", 'root.online = kv["online"] === "1";', "", "test_qml.BatteryIcon.test_full_shows_the_charger"),
     ("USB-C charger ignored", "qsbar/services/Battery.qml", "Mains|USB)", "Mains)", "test_qml.BatteryIcon.test_usb_c_charger"),
     ("icon over the percentage", "qsbar/modules/BatteryIndicator.qml", 'root.powerGlyph !== "" && !root.showInsideNumber', 'root.powerGlyph !== ""', "test_qml.BatteryIcon.test_percentage_inside_moves_the_icon_out"),
+    ("tray order not saved", "qsbar/services/TrayLayout.qml", "        Settings.trayOrder = order;\n", "", "test_qml.TrayDrag.test_reorder_is_saved"),
+    ("icon outside hidden with the tray", "qsbar/modules/TrayDrawer.qml", "root.expanded || trayEntry.outside", "root.expanded", "test_qml.TrayDrag.test_out_of_the_tray_and_back"),
+    ("closed app loses its place", "qsbar/services/TrayLayout.qml", "Settings.trayOrder.concat(root", "[].concat(root", "test_qml.TrayDrag.test_a_closed_app_keeps_its_place"),
+    ("closed tray does not open for the drag", "qsbar/modules/TrayDrawer.qml", "        if (!outside)\n            root.expanded = true;\n", "", "test_qml.TrayDrag.test_dragging_to_the_closed_tray_opens_it"),
+    ("untouched icons shuffled", "qsbar/services/TrayLayout.qml", "order.length + root.keys.indexOf(key)", "order.length", "test_qml.TrayDrag.test_reorder_is_saved"),
+    ("a drag also clicks", "qsbar/modules/TrayDrawer.qml", "                    if (trayMouse.moved)\n                        return;\n", "", "test_qml.TrayDrag.test_reorder_is_saved"),
+    ("Electron apps mixed up", "qsbar/services/TrayLayout.qml", '(generic ? item.title || item.tooltipTitle : "")', '""', "test_qml.TrayDrag.test_electron_apps_are_told_apart"),
 ]
 
 

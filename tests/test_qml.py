@@ -297,6 +297,57 @@ class BatteryIcon(Wayland):
         self.assertEqual(self.icon("inside", BAT0=self.battery("Charging", 50), AC={"type": "Mains", "online": 1}), "bolt outside")
 
 
+class TrayDrag(Wayland):
+    def drag(self, *drags, items="abcd", closed=False):
+        fake = ", ".join(
+            f'{{ id: "{i}", title: "{title}", tooltipTitle: "", icon: "", menu: null, onlyMenu: false, activate: () => console.log("CLICK {i}") }}'
+            for i, title in (item if isinstance(item, tuple) else (item, "") for item in items)
+        )
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        layout = target / "services/TrayLayout.qml"
+        real = "SystemTray.items ? SystemTray.items.values : []"
+        self.assertIn(real, layout.read_text())
+        layout.write_text(layout.read_text().replace(real, f"[{fake}]"))
+        shutil.copy(REPO / "tests/qml/TrayTest.qml", target / "shell.qml")
+        output = self.launch(target / "shell.qml", TEST_DRAGS=",".join(drags), TEST_CLOSED="1" if closed else "", **self.wayland)
+        self.assertNotIn("TypeError", output)
+        self.clicks = re.findall(r"CLICK (\w+)", output)
+        self.shown = re.search(r"SHOWN ?(.*)$", output, re.M).group(1).strip()
+        self.opened = "OPEN true" in output
+        return re.search(r"FINAL (.*)$", output, re.M).group(1).strip()
+
+    def test_reorder_is_saved(self):
+        self.assertEqual(self.drag("a>in2"), "|b,c,a,d")
+        self.assertEqual(self.shown, "b,c,a,d")
+        self.assertEqual(self.clicks, [])
+        self.assertEqual(self.drag(), "|b,c,a,d")
+
+    def test_out_of_the_tray_and_back(self):
+        self.assertEqual(self.drag("c>out0"), "c|a,b,d")
+        self.assertEqual(self.drag(closed=True), "c|a,b,d")
+        self.assertEqual(self.shown, "c")
+        self.assertEqual(self.drag("c>in1"), "|a,c,b,d")
+
+    def test_a_closed_app_keeps_its_place(self):
+        self.drag("d>in0")
+        self.assertEqual(self.drag("b>in0", items="abc"), "|b,a,c")
+        self.assertEqual(self.drag(), "|d,b,a,c")
+
+    def test_dragging_to_the_closed_tray_opens_it(self):
+        self.drag("b>out0")
+        self.assertEqual(self.drag("b>arrow", closed=True).split("|")[0], "")
+        self.assertTrue(self.opened)
+
+    def test_a_click_is_still_a_click(self):
+        self.assertEqual(self.drag("b>click"), "|a,b,c,d")
+        self.assertEqual(self.clicks, ["b"])
+
+    def test_electron_apps_are_told_apart(self):
+        apps = [("chrome_status_icon_1", "Discord"), ("chrome_status_icon_1", "Slack")]
+        self.assertEqual(self.drag("Slack>out0", items=apps), "Slack|Discord")
+
+
 class EveryFileLoads(Wayland):
     def check(self, shell):
         root = REPO / shell

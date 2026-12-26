@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Widgets
-import Quickshell.Services.SystemTray
 import "root:/config"
 import "root:/components"
 import "root:/services"
@@ -12,7 +11,6 @@ Column {
     id: trayPage
 
     property bool flatpakAppsOpen: false
-    readonly property var trayItems: SystemTray.items ? SystemTray.items.values : []
 
     Component.onCompleted: FlatpakTray.refresh()
 
@@ -23,12 +21,18 @@ Column {
 
         PanelMessage {
             width: parent.width
-            visible: trayPage.trayItems.length === 0 && !SettingsContext.searching
+            visible: TrayLayout.items.length === 0 && !SettingsContext.searching
             text: "No applications are currently showing a system tray icon."
         }
 
+        PanelMessage {
+            width: parent.width
+            visible: TrayLayout.items.length > 0 && !SettingsContext.searching
+            text: "Drag the icons on the bar to reorder them. Past the arrow, they stay visible with the tray closed."
+        }
+
         Repeater {
-            model: trayPage.trayItems
+            model: TrayLayout.items
 
             delegate: Item {
                 id: trayRow

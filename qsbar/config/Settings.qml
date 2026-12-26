@@ -127,6 +127,8 @@ Singleton {
 
     // The bar's keep awake button, one state for every screen's bar and kept across restarts.
     property alias keepAwake: adapter.keepAwake
+    property alias trayOrder: adapter.trayOrder
+    property alias trayOutside: adapter.trayOutside
 
     // Minutes idle before hypridle locks, turns the screens off and suspends, 0 for never.
     property alias idleLockMinutes: adapter.idleLockMinutes
@@ -171,6 +173,8 @@ Singleton {
         adapter.iconPadding = 3;
         adapter.moduleSpacing = 0;
         adapter.workspaceSpacing = 2;
+        adapter.trayOrder = [];
+        adapter.trayOutside = [];
         adapter.showNetwork = false;
         adapter.showVpn = false;
         adapter.vpnAutoconnect = false;
@@ -349,6 +353,8 @@ Singleton {
             property string wallpaperFolder: "~/.config/wallpapers"
 
             property bool keepAwake: true
+            property var trayOrder: []
+            property var trayOutside: []
             property int idleLockMinutes: 5
             property int idleScreenOffMinutes: 10
             property int idleSuspendMinutes: 15
