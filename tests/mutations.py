@@ -51,6 +51,7 @@ MUTATIONS = [
     ("theme installed but not used", "install.sh", "    use_theme\n", "", "test_install.Theme.test_installs_the_red_variant_and_turns_it_on"),
     ("Plank ignores the monitor", "qsbar/services/PlankService.qml", "const wins = root.windowsFrom(item, monitor);", "const wins = item.windows || [];", "test_qml.PlankMonitor.test_window_of_the_clicked_monitor_wins"),
     ("Plank stays on the focused window", "qsbar/services/PlankService.qml", "wins.find(w => !w.focused) || wins[0]", "wins[0]", "test_qml.PlankMonitor.test_next_window_stays_on_the_monitor"),
+    ("folder picked and not saved", "qsbar/modules/settings/FieldRow.qml", "                fieldRow.committed(path);\n", "", "test_qml.WallpaperFolder.test_picker_opens_inside_settings_and_saves"),
 ]
 
 

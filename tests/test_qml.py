@@ -174,6 +174,25 @@ class PlankMonitor(Qml):
         self.assertEqual(self.click(1, ("a1", 0, True), ("a2", 0, False), ("b1", 1, False)), "b1")
 
 
+class WallpaperFolder(Qml):
+    def open(self, folder=""):
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml/FolderTest.qml", target / "shell.qml")
+        shutil.rmtree(self.tmp / "state", ignore_errors=True)
+        output = self.launch(target / "shell.qml", TEST_FOLDER=folder, QT_QPA_PLATFORM="offscreen")
+        self.assertNotIn("TypeError", output)
+        return {key: re.search(rf"{key} (.*)$", output, re.M).group(1).strip() for key in ("IMAGES", "NOTE", "BROWSER", "SAVED")}
+
+    def test_picker_opens_inside_settings_and_saves(self):
+        (self.home / "Pictures").mkdir()
+        self.stub("python3", f'touch "{self.tmp}/outside"\n')
+        # A folder that is not there opens at the closest one that is.
+        state = self.open("~/Pictures/nothing/here")
+        self.assertEqual((state["BROWSER"], state["SAVED"]), (f"{self.home}/Pictures", "~/Pictures"))
+        self.assertFalse((self.tmp / "outside").exists(), "an external picker was opened")
+
+
 class GreeterKeyboard(Qml):
     def greeter(self, text=None, **env):
         folder = self.tmp / "greeter"

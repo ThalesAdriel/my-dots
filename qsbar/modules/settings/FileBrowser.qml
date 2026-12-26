@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Qt.labs.folderlistmodel
 import Quickshell
+import Quickshell.Io
 import "root:/config"
 import "root:/components"
 
@@ -13,12 +14,12 @@ Rectangle {
     property bool folders: false
     property var nameFilters: []
     property string fileGlyph: Glyphs.image
-    property string emptyFilesText: "No pictures or folders in here."
+    property string emptyFilesText: "No matching files or folders in here."
 
     // Where the browser opens: the field's value.
     property string start: ""
 
-    readonly property string home: Quickshell.env("HOME") || "/"
+    readonly property string home: Paths.home
 
     // Clean built-in file browser layout.
     readonly property bool simplified: true
@@ -27,11 +28,9 @@ Rectangle {
     property string current: ""
     property string filterQuery: ""
     property bool gridView: false
+    property bool hiddenShown: false
 
-    readonly property string wallpapersDir: {
-        const raw = Settings.wallpaperFolder !== undefined && Settings.wallpaperFolder !== "" ? String(Settings.wallpaperFolder) : "~/Pictures/wallpapers";
-        return raw.startsWith("~/") ? browser.home + raw.slice(1) : (raw === "~" ? browser.home : raw);
-    }
+    readonly property string wallpapersDir: Paths.expand(Settings.wallpaperFolder)
 
     readonly property var quickPlaces: [
         { label: "Home", path: browser.home },
@@ -118,17 +117,28 @@ Rectangle {
     }
 
     implicitHeight: mainCol.implicitHeight + 20
-    radius: Math.max(Theme.radius, 8)
+    radius: Theme.radius
     color: Theme.fillTrack
     border.width: browser.simplified ? 1 : 0
     border.color: Theme.cardBorder
 
     Component.onCompleted: {
-        const path = browser.start.startsWith("~/") ? browser.home + browser.start.slice(1) : (browser.start === "~" ? browser.home : browser.start);
-        if (!path.startsWith("/"))
+        const path = Paths.expand(browser.start);
+        if (!path.startsWith("/")) {
             browser.open(browser.home);
-        else
-            browser.open(browser.folders ? path : browser.parentOf(path));
+            return;
+        }
+        startProcess.command = ["sh", "-c", 'd=$1; while [ ! -d "$d" ]; do d=$(dirname -- "$d"); done; printf %s "$d"', "qsbar-browse", browser.folders ? path : browser.parentOf(path)];
+        startProcess.running = true;
+    }
+
+    // A folder that is not there opens at the closest one that is.
+    Process {
+        id: startProcess
+
+        stdout: StdioCollector {
+            onStreamFinished: browser.open(this.text)
+        }
     }
 
     FolderListModel {
@@ -137,6 +147,7 @@ Rectangle {
         folder: browser.current !== "" ? "file://" + browser.current.split("/").map(encodeURIComponent).join("/") : ""
         showDirsFirst: true
         showDotAndDotDot: false
+        showHidden: browser.hiddenShown
         showFiles: !browser.folders
         nameFilters: browser.effectiveNameFilters
         caseSensitive: false
@@ -158,7 +169,7 @@ Rectangle {
 
             visible: browser.simplified
             width: parent.width
-            height: 26
+            height: 24
             contentWidth: placesRow.implicitWidth
             contentHeight: height
             clip: true
@@ -177,20 +188,22 @@ Rectangle {
                         required property var modelData
                         readonly property bool active: browser.current === placeChip.modelData.path
 
-                        height: 26
-                        width: placeLabel.implicitWidth + 18
-                        radius: 13
+                        height: 24
+                        width: placeLabel.implicitWidth + 20
+                        radius: Theme.radius
                         color: {
-                            if (placeChip.active)
-                                return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.24);
                             if (placeMouse.containsPress)
                                 return Theme.fillPressed;
                             if (placeMouse.containsMouse)
                                 return Theme.fillHover;
-                            return Qt.rgba(1, 1, 1, 0.06);
+                            return placeChip.active ? Theme.accent : Theme.fillTrack;
                         }
-                        border.width: 1
-                        border.color: placeChip.active ? Theme.accent : Qt.rgba(1, 1, 1, 0.10)
+
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: Theme.durationFast
+                            }
+                        }
 
                         Text {
                             id: placeLabel
@@ -199,7 +212,7 @@ Rectangle {
                             color: placeChip.active ? Theme.textPrimary : Theme.textSecondary
                             font.family: Theme.sansFamily
                             font.pixelSize: Theme.fontSizeSmall
-                            font.weight: placeChip.active ? Theme.fontWeightStrong : Theme.fontWeightNormal
+                            font.weight: Theme.fontWeightNormal
                         }
 
                         MouseArea {
@@ -284,7 +297,7 @@ Rectangle {
                             Rectangle {
                                 height: 22
                                 width: crumbText.implicitWidth + 10
-                                radius: 5
+                                radius: Theme.radius
                                 anchors.verticalCenter: parent.verticalCenter
                                 color: crumbMouse.containsPress ? Theme.fillPressed : crumbMouse.containsMouse ? Theme.fillHover : "transparent"
 
@@ -336,6 +349,11 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
 
+                PanelButton {
+                    glyph: browser.hiddenShown ? Glyphs.eye : Glyphs.eyeSlash
+                    onActivated: browser.hiddenShown = !browser.hiddenShown
+                }
+
                 // Optional list/grid presentation toggle in simplified mode.
                 PanelButton {
                     visible: browser.simplified
@@ -361,11 +379,11 @@ Rectangle {
 
             visible: browser.simplified
             width: parent.width
-            height: 28
-            radius: Math.max(Theme.radius, 6)
-            color: Qt.rgba(0, 0, 0, 0.22)
+            height: 30
+            radius: Theme.radius
+            color: Theme.fillTrack
             border.width: 1
-            border.color: filterInput.activeFocus ? Theme.accent : Qt.rgba(1, 1, 1, 0.12)
+            border.color: filterInput.activeFocus ? Theme.accent : Theme.cardBorder
 
             Behavior on border.color {
                 ColorAnimation {
@@ -411,7 +429,7 @@ Rectangle {
                 anchors.rightMargin: 4
                 width: 20
                 height: 20
-                radius: 5
+                radius: Theme.radius
                 color: clearMouse.containsPress ? Theme.fillPressed : clearMouse.containsMouse ? Theme.fillHover : "transparent"
 
                 IconText {
@@ -484,7 +502,7 @@ Rectangle {
 
                     width: browserList.width
                     height: 28
-                    radius: Math.max(Theme.radius, 6)
+                    radius: Theme.radius
                     color: entryMouse.containsPress ? Theme.fillPressed : entryMouse.containsMouse || entry.cursorHere ? Theme.fillHover : "transparent"
                     border.width: entry.cursorHere ? 1 : 0
                     border.color: Theme.accent
@@ -577,10 +595,8 @@ Rectangle {
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: 2
-                        radius: Math.max(Theme.radius, 6)
-                        color: gridMouse.containsPress ? Theme.fillPressed : gridMouse.containsMouse ? Theme.fillHover : Qt.rgba(1, 1, 1, 0.04)
-                        border.width: 1
-                        border.color: gridMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.06)
+                        radius: Theme.radius
+                        color: gridMouse.containsPress ? Theme.fillPressed : gridMouse.containsMouse ? Theme.fillHover : Theme.fillTrack
 
                         IconText {
                             id: gridIcon

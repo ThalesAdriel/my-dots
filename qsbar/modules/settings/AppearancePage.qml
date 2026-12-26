@@ -678,31 +678,7 @@ Column {
                         implicitWidth: 30
                         implicitHeight: 30
                         glyph: appearancePage.browsingFile ? Glyphs.xmark : Glyphs.folderOpen
-                        available: !SystemFilePicker.busy
-                        onActivated: {
-                            if (appearancePage.browsingFile) {
-                                appearancePage.browsingFile = false;
-                                return;
-                            }
-                            const isExport = appearancePage.transferMode === "export";
-                            SystemFilePicker.pick({
-                                folders: isExport,
-                                title: isExport ? "Choose export folder" : "Import preset JSON",
-                                start: appearancePage.transferPath,
-                                nameFilters: isExport ? [] : ["*.json"]
-                            }, path => {
-                                appearancePage.browsingFile = false;
-                                if (isExport) {
-                                    appearancePage.transferPath = (path.endsWith("/") ? path : path + "/") + "qsbar-presets.json";
-                                } else {
-                                    appearancePage.transferPath = path;
-                                    fileImporter.command = ["sh", "-c", "p=\"$1\"; case \"$p\" in \"~/\"*) p=\"$HOME/${p#~/}\" ;; esac; cat -- \"$p\"", "qsbar-import", path];
-                                    fileImporter.running = true;
-                                }
-                            }, () => {
-                                appearancePage.browsingFile = true;
-                            });
-                        }
+                        onActivated: appearancePage.browsingFile = !appearancePage.browsingFile
                     }
 
                     PanelButton {
