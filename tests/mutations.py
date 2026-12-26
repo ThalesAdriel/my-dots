@@ -58,6 +58,8 @@ MUTATIONS = [
     ("charger not read", "qsbar/services/Battery.qml", 'root.online = kv["online"] === "1";', "", "test_qml.BatteryIcon.test_full_shows_the_charger"),
     ("USB-C charger ignored", "qsbar/services/Battery.qml", "Mains|USB)", "Mains)", "test_qml.BatteryIcon.test_usb_c_charger"),
     ("icon over the percentage", "qsbar/modules/BatteryIndicator.qml", 'root.powerGlyph !== "" && !root.showInsideNumber', 'root.powerGlyph !== ""', "test_qml.BatteryIcon.test_percentage_inside_moves_the_icon_out"),
+    ("same slot for every icon", "qsbar/components/IconStack.qml", "root.iconWidth + Theme.iconSlack", "Theme.iconSize + Theme.iconSlack", "test_qml.IconSpacing.test_same_gap_between_all_icons"),
+    ("date away from the icons", "qsbar/modules/DateField.qml", "leftPadding: Theme.textPadding", "leftPadding: 8", "test_qml.IconSpacing.test_same_gap_between_all_icons"),
     ("tray order not saved", "qsbar/services/TrayLayout.qml", "        Settings.trayOrder = order;\n", "", "test_qml.TrayDrag.test_reorder_is_saved"),
     ("icon outside hidden with the tray", "qsbar/modules/TrayDrawer.qml", "root.expanded || trayEntry.outside", "root.expanded", "test_qml.TrayDrag.test_out_of_the_tray_and_back"),
     ("closed app loses its place", "qsbar/services/TrayLayout.qml", "Settings.trayOrder.concat(root", "[].concat(root", "test_qml.TrayDrag.test_a_closed_app_keeps_its_place"),

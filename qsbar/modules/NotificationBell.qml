@@ -23,6 +23,8 @@ BarButton {
     onSecondaryClicked: Notifications.doNotDisturb = !Notifications.doNotDisturb
 
     IconStack {
+        iconWidth: root.switchWidth
+
         Canvas {
             id: switches
 

@@ -59,6 +59,8 @@ BarButton {
     }
 
     IconStack {
+        glyph: Glyphs.volumeHigh
+
         IconText {
             anchors.centerIn: parent
             opacity: root.sinkReady ? 1 : 0
@@ -82,7 +84,8 @@ BarButton {
     }
 
     IconStack {
-        slotWidth: Theme.fontSizeSmall + 2
+        glyph: Glyphs.microphoneMuted
+        glyphSize: Theme.fontSizeSmall
         visible: root.sourceReady && root.sourceMuted
 
         IconText {

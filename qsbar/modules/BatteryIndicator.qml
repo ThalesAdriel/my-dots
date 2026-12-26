@@ -79,9 +79,9 @@ BarButton {
     }
 
     highlighted: batteryPopup.shown
-    leftPadding: root.showLeftNumber ? 6 : Theme.iconPadding
-    rightPadding: root.showRightNumber ? 6 : Theme.iconPadding
-    contentSpacing: root.showLeftNumber || root.showRightNumber ? 5 : root.glyphOutside ? 2 : 0
+    leftPadding: root.showLeftNumber ? Theme.textPadding : Theme.iconPadding
+    rightPadding: root.showRightNumber || root.glyphOutside ? Theme.textPadding : Theme.iconPadding
+    contentSpacing: root.showLeftNumber || root.showRightNumber ? 2 : 0
     onPrimaryClicked: batteryPopup.toggle()
 
     BarText {
@@ -100,9 +100,8 @@ BarButton {
         }
     }
 
-    Item {
-        implicitWidth: batteryCanvas.width
-        implicitHeight: Theme.barHeight
+    IconStack {
+        iconWidth: batteryCanvas.width
 
         Canvas {
             id: batteryCanvas

@@ -13,7 +13,7 @@ Item {
     property bool expanded: false
 
     readonly property bool resolved: TrayLayout.items.length > 0 || settleTimer.expired
-    readonly property int itemWidth: Theme.iconSlot + 2
+    readonly property int itemWidth: Theme.iconSize + Theme.iconPadding + 4
     readonly property int itemSpacing: Theme.iconPadding + 2
     readonly property int step: root.itemWidth + root.itemSpacing
 
@@ -129,6 +129,8 @@ Item {
         onPrimaryClicked: root.expanded = !root.expanded
 
         IconStack {
+            glyph: Glyphs.expand
+
             IconText {
                 anchors.centerIn: parent
                 text: root.expanded ? Glyphs.collapse : Glyphs.expand

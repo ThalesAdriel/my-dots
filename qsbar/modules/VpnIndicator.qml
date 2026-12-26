@@ -21,6 +21,8 @@ BarButton {
     }
 
     IconStack {
+        glyph: Glyphs.shield
+
         IconText {
             anchors.centerIn: parent
 

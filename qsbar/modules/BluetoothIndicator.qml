@@ -15,6 +15,10 @@ BarButton {
     }
 
     IconStack {
+        glyph: Glyphs.bluetooth
+        glyphFamily: Theme.brandFamily
+        glyphSize: Theme.iconSize + 1
+
         Text {
             anchors.centerIn: parent
             height: Theme.barHeight

@@ -30,6 +30,7 @@ BarButton {
     }
 
     IconStack {
+        glyph: Glyphs.idleBlocked
 
         IconText {
             anchors.centerIn: parent

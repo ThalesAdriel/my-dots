@@ -55,6 +55,8 @@ BarButton {
     }
 
     IconStack {
+        glyph: Glyphs.lock
+
         IconText {
             anchors.centerIn: parent
             text: Glyphs.lock

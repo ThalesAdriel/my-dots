@@ -297,6 +297,45 @@ class BatteryIcon(Wayland):
         self.assertEqual(self.icon("inside", BAT0=self.battery("Charging", 50), AC={"type": "Mains", "online": 1}), "bolt outside")
 
 
+class IconSpacing(Wayland):
+    def gaps(self, size, padding):
+        """The black between the drawn edges of each icon and the next one, in pixels."""
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        volume = target / "modules/Volume.qml"
+        # There is no sound card here, and the icon only shows with one.
+        text, ready = re.subn(r"(property bool sinkReady): .*", r"\1: true", volume.read_text())
+        text, level = re.subn(r"(property real sinkVolume): .*", r"\1: 1", text)
+        self.assertEqual((ready, level), (1, 1))
+        volume.write_text(text)
+        shutil.copy(REPO / "tests/qml/SpacingTest.qml", target / "shell.qml")
+        image = self.tmp / "bar.ppm"
+        output = self.launch(target / "shell.qml", TEST_SIZE=str(size), TEST_PADDING=str(padding), TEST_IMAGE=str(image), **self.wayland)
+        self.assertIn(f"ICONS {size} {padding}\n", output)
+        modules = [(int(x), int(width)) for x, width in re.findall(r"MODULE (\d+) (\d+)", output)]
+        self.assertEqual(len(modules), 10, output)
+
+        magic, width, height, _, pixels = image.read_bytes().split(maxsplit=4)
+        self.assertEqual(magic, b"P6")
+        width, height = int(width), int(height)
+        pixels = pixels[-width * height * 3:]
+        light = [max(max(pixels[(y * width + x) * 3:][:3]) for y in range(height)) for x in range(width)]
+        edges = []
+        for x, wide in modules:
+            columns = light[x:x + wide]
+            drawn = [x + i for i, value in enumerate(columns) if value > max(columns) * 0.35]
+            self.assertTrue(drawn, f"nothing drawn at {x}")
+            edges.append((drawn[0], drawn[-1] + 1))
+        return [after[0] - before[1] for before, after in zip(edges, edges[1:])]
+
+    def test_same_gap_between_all_icons(self):
+        for size, padding in ((12, 3), (12, 0), (18, 3), (14, 8)):
+            with self.subTest(size=size, padding=padding):
+                gaps = self.gaps(size, padding)
+                # Each icon sits on whole pixels, so away from the default size both ends of a gap can be one off.
+                self.assertLessEqual(max(gaps) - min(gaps), 2 if size == 12 and padding == 3 else 3, gaps)
+
+
 class TrayDrag(Wayland):
     def drag(self, *drags, items="abcd", closed=False):
         fake = ", ".join(

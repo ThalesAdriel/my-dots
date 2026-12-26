@@ -15,7 +15,11 @@ BarButton {
     }
 
     IconStack {
+        glyph: icon.text
+
         IconText {
+            id: icon
+
             anchors.centerIn: parent
 
             // A cable beats a radio.

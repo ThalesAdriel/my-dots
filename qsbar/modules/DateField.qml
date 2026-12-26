@@ -6,7 +6,7 @@ import "root:/components"
 BarButton {
     id: root
 
-    leftPadding: 8
+    leftPadding: Theme.textPadding
     rightPadding: 12
     highlighted: calendarPopup.shown
 

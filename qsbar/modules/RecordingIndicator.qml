@@ -8,6 +8,9 @@ BarButton {
     id: root
 
     IconStack {
+        glyph: Glyphs.circle
+        glyphSize: Theme.iconSize - 2
+
         IconText {
             id: dot
 

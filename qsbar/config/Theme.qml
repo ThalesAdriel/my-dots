@@ -81,9 +81,12 @@ Singleton {
     readonly property int fontWeightStrong: Font.Bold
     readonly property int iconSize: Settings.iconSize
 
-    // The breathing room around every bar icon.
+    // The breathing room around every bar icon: the padding of its button, and the slack of its slot.
     readonly property int iconPadding: Settings.iconPadding
-    readonly property int iconSlot: Settings.iconSize + Settings.iconPadding + 2
+    readonly property int iconSlack: Settings.iconPadding + 3
+
+    // The padding that puts text as far from an icon as another icon would be, less the pixel digits bring along.
+    readonly property int textPadding: iconPadding + Math.round(iconSlack / 2) - 1
 
     readonly property int glyphSize: Settings.iconSize + 1
 
