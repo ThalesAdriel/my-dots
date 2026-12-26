@@ -8,13 +8,11 @@ Item {
     required property ScreenPreview stage
     required property string name
 
-    property bool movable: true
+    // What dragging it moves, for a part inside another one.
+    property PreviewPart carrier: part
 
     // What the corner changes, or 0 with nothing to change.
     property real size: 0
-
-    // How far an arrow key takes it, and ten times that with Shift.
-    property real keyStep: 1
 
     // Where it grows from, as a fraction of it.
     property point origin: Qt.point(0.5, 0.5)
@@ -30,23 +28,28 @@ Item {
     signal resized(real newSize)
 
     function middle(): point {
-        return part.mapToItem(part.stage.canvas, part.width / 2, part.height / 2);
+        const moving = part.carrier;
+        return moving.mapToItem(part.stage.canvas, moving.width / 2, moving.height / 2);
     }
 
     // Kept on the screen, and pulled to the middle of it when `snaps`.
     function place(x: real, y: real, snaps: bool): void {
-        const halfWidth = Math.min(part.width * part.factor, part.stage.screenWidth) / 2;
-        const halfHeight = Math.min(part.height * part.factor, part.stage.screenHeight) / 2;
-        const centre = part.stage.screenWidth / 2;
-        const near = Math.abs(x - centre) * part.stage.zoom < part.snapDistance;
-        part.stage.centred = snaps && near;
-        part.moved(snaps && near ? centre : Math.min(Math.max(x, halfWidth), part.stage.screenWidth - halfWidth), Math.min(Math.max(y, halfHeight), part.stage.screenHeight - halfHeight));
+        const stage = part.stage;
+        const moving = part.carrier;
+        const pull = (value, size, room) => {
+            const half = Math.min(size * moving.factor, room) / 2;
+            const near = snaps && Math.abs(value - room / 2) * stage.zoom < part.snapDistance;
+            return near ? room / 2 : Math.min(Math.max(value, half), room - half);
+        };
+        const middleX = pull(x, moving.width, stage.screenWidth);
+        const middleY = pull(y, moving.height, stage.screenHeight);
+        stage.centred = snaps && middleX === stage.screenWidth / 2;
+        stage.level = snaps && middleY === stage.screenHeight / 2;
+        moving.moved(middleX, middleY);
     }
 
     function nudge(event: var, x: int, y: int): void {
-        if (!part.movable)
-            return;
-        const step = part.keyStep * (event.modifiers & Qt.ShiftModifier ? 10 : 1);
+        const step = event.modifiers & Qt.ShiftModifier ? 10 : 1;
         const from = part.middle();
         part.place(from.x + x * step, from.y + y * step, false);
     }
@@ -69,10 +72,12 @@ Item {
         property point from
         property bool dragging: false
 
+        // Never a target of less than 24 pixels, however small the thing is on the preview.
         anchors.fill: parent
+        anchors.margins: -Math.max(0, (24 / (part.stage.zoom * part.factor) - Math.min(part.width, part.height)) / 2)
         hoverEnabled: true
         preventStealing: true
-        cursorShape: part.movable ? Qt.SizeAllCursor : Qt.PointingHandCursor
+        cursorShape: Qt.SizeAllCursor
 
         onPressed: event => {
             part.forceActiveFocus();
@@ -81,7 +86,7 @@ Item {
             body.from = part.middle();
         }
         onPositionChanged: event => {
-            if (!body.pressed || !part.movable)
+            if (!body.pressed)
                 return;
             const point = body.mapToItem(part.stage.canvas, event.x, event.y);
             const x = point.x - body.grab.x;
@@ -99,6 +104,7 @@ Item {
         function drop(): void {
             body.dragging = false;
             part.stage.centred = false;
+            part.stage.level = false;
         }
     }
 

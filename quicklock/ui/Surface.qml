@@ -51,19 +51,17 @@ Item {
         }
 
         StatusLine {
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.leftMargin: Config.statusMarginX
-            anchors.topMargin: Config.statusMarginY
+            id: battery
+
+            x: Config.place(Config.batteryX, battery.width, parent.width, Config.statusMarginX)
+            y: Config.place(Config.batteryY, battery.height, parent.height, Config.statusMarginY)
         }
 
         CaffeineToggle {
             id: caffeine
 
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.rightMargin: Config.statusMarginX - caffeine.pad
-            anchors.topMargin: Config.statusMarginY - caffeine.pad
+            x: Config.place(Config.caffeineX, caffeine.width, parent.width, parent.width - caffeine.width - Config.statusMarginX + caffeine.pad)
+            y: Config.place(Config.caffeineY, caffeine.height, parent.height, Config.statusMarginY - caffeine.pad)
         }
 
         // Placed by the middle of the time, which the date hangs from.

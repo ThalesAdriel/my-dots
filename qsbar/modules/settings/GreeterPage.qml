@@ -190,17 +190,18 @@ Column {
     }
 
     Group {
-        title: "Card & layout"
-        shown: page.tab === "card"
+        title: "Position"
+        shown: page.tab !== "background" && page.tab !== "animation"
 
         PanelMessage {
             width: parent.width
             visible: !SettingsContext.searching
-            text: "Drag the card on the preview to the left, the middle or the right, and pull its corner to scale it."
+            text: "Drag it on the preview, or click it and use the arrow keys, with Shift for bigger steps. The card and the clock also have a corner to pull."
         }
 
+        // None of them is picked while the card or the clock are somewhere else.
         ChoiceRow {
-            label: "Position"
+            label: "Card and clock"
             options: [
                 {
                     value: "left",
@@ -215,9 +216,19 @@ Column {
                     label: "Right"
                 }
             ]
-            current: GreetConfig.cardPosition
-            onPicked: value => GreetConfig.cardPosition = value
+            current: GreetConfig.arranged ? GreetConfig.cardPosition : ""
+            onPicked: value => GreetConfig.arrange(value)
         }
+
+        ButtonRow {
+            label: "Put everything back in place"
+            onTriggered: GreetConfig.restorePlaces()
+        }
+    }
+
+    Group {
+        title: "Card"
+        shown: page.tab === "card"
 
         SliderRow {
             label: "Card opacity"

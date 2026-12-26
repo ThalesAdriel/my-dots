@@ -14,6 +14,9 @@ ScreenPreview {
     readonly property color fieldColor: root.alpha(root.palette.bg, 0.7)
     readonly property string side: GreetConfig.cardPosition === "left" || GreetConfig.cardPosition === "right" ? GreetConfig.cardPosition : "center"
 
+    // The edge that stays put while something there is resized.
+    readonly property real sideOrigin: root.side === "left" ? 0 : root.side === "right" ? 1 : 0.5
+
     readonly property string iconFamily: root.pick(["Font Awesome 7 Free Solid", "Font Awesome 6 Free Solid", "Font Awesome 7 Free", "Font Awesome 6 Free", "Font Awesome 5 Free"])
 
     // Follows the height of the screen like the real one.
@@ -31,12 +34,7 @@ ScreenPreview {
         return Theme.resolveFamily(families) || families[families.length - 1];
     }
 
-    // The card only knows three places, so a drag lands on the closest one.
-    function moveCard(middleX: real): void {
-        GreetConfig.cardPosition = middleX < root.screenWidth / 3 ? "left" : middleX > root.screenWidth * 2 / 3 ? "right" : "center";
-    }
-
-    // Where something this wide goes, together with the origin it is scaled from.
+    // Where something this wide goes in the layout picked under the preview.
     function sideX(size: real): int {
         if (root.side === "left")
             return Math.round(root.screenWidth * 0.08);
@@ -149,15 +147,18 @@ ScreenPreview {
 
         stage: root
         name: "corner"
-        movable: false
         factor: root.factor
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: 20
+        x: root.spot(GreetConfig.cornerX, corner.width * root.factor, root.screenWidth, root.screenWidth - 20 - corner.width * root.factor)
+        y: root.spot(GreetConfig.cornerY, corner.height * root.factor, root.screenHeight, 20)
         width: tiles.width
         height: tiles.height
-        transformOrigin: Item.TopRight
+        transformOrigin: Item.TopLeft
         scale: root.factor
+
+        onMoved: (middleX, middleY) => {
+            GreetConfig.cornerX = root.fraction(middleX, root.screenWidth);
+            GreetConfig.cornerY = root.fraction(middleY, root.screenHeight);
+        }
 
         Row {
             id: tiles
@@ -191,16 +192,19 @@ ScreenPreview {
 
         stage: root
         name: "corner"
-        movable: false
         factor: root.factor
         visible: GreetConfig.showBattery && Battery.present
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 20
+        x: root.spot(GreetConfig.batteryX, battery.width * root.factor, root.screenWidth, root.screenWidth - 20 - battery.width * root.factor)
+        y: root.spot(GreetConfig.batteryY, battery.height * root.factor, root.screenHeight, root.screenHeight - 20 - battery.height * root.factor)
         width: charge.width + 24
         height: 38
-        transformOrigin: Item.BottomRight
+        transformOrigin: Item.TopLeft
         scale: root.factor
+
+        onMoved: (middleX, middleY) => {
+            GreetConfig.batteryX = root.fraction(middleX, root.screenWidth);
+            GreetConfig.batteryY = root.fraction(middleY, root.screenHeight);
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -236,18 +240,20 @@ ScreenPreview {
         stage: root
         name: "clock"
         size: GreetConfig.clockSize
-        origin: root.side === "left" ? Qt.point(0, 0) : root.side === "right" ? Qt.point(1, 0) : Qt.point(0.5, 0)
+        origin: Qt.point(GreetConfig.clockX < 0 ? root.sideOrigin : 0.5, GreetConfig.clockY < 0 ? 0 : 0.5)
         factor: root.factor
         visible: GreetConfig.showClock
-        x: root.sideX(clockPart.width)
-        y: Math.max(clockPart.highest, clockPart.highest + (clockPart.cardTop - clockPart.highest - clockPart.height * root.factor) / 2)
+        x: root.spot(GreetConfig.clockX, clockPart.width * root.factor, root.screenWidth, root.sideX(clockPart.width * root.factor))
+        y: root.spot(GreetConfig.clockY, clockPart.height * root.factor, root.screenHeight, Math.max(clockPart.highest, clockPart.highest + (clockPart.cardTop - clockPart.highest - clockPart.height * root.factor) / 2))
         width: lines.width
         height: lines.height
-        transformOrigin: root.side === "left" ? Item.TopLeft : root.side === "right" ? Item.TopRight : Item.Top
+        transformOrigin: Item.TopLeft
         scale: root.factor
 
-        keyStep: root.screenWidth / 3
-        onMoved: middleX => root.moveCard(middleX)
+        onMoved: (middleX, middleY) => {
+            GreetConfig.clockX = root.fraction(middleX, root.screenWidth);
+            GreetConfig.clockY = root.fraction(middleY, root.screenHeight);
+        }
         onResized: newSize => GreetConfig.clockSize = Math.round(Math.max(36, Math.min(96, newSize)))
 
         Column {
@@ -277,17 +283,19 @@ ScreenPreview {
         stage: root
         name: "card"
         size: GreetConfig.uiScale
-        origin: root.side === "left" ? Qt.point(0, 0.5) : root.side === "right" ? Qt.point(1, 0.5) : Qt.point(0.5, 0.5)
+        origin: Qt.point(GreetConfig.cardX < 0 ? root.sideOrigin : 0.5, 0.5)
         factor: root.factor
-        anchors.verticalCenter: parent.verticalCenter
-        x: root.sideX(card.width)
+        x: root.spot(GreetConfig.cardX, card.width * root.factor, root.screenWidth, root.sideX(card.width * root.factor))
+        y: root.spot(GreetConfig.cardY, card.height * root.factor, root.screenHeight, Math.floor((root.screenHeight - card.height * root.factor) / 2))
         width: 462
         height: GreetConfig.showAvatar ? 305 : 186
-        transformOrigin: root.side === "left" ? Item.Left : root.side === "right" ? Item.Right : Item.Center
+        transformOrigin: Item.TopLeft
         scale: root.factor
 
-        keyStep: root.screenWidth / 3
-        onMoved: middleX => root.moveCard(middleX)
+        onMoved: (middleX, middleY) => {
+            GreetConfig.cardX = root.fraction(middleX, root.screenWidth);
+            GreetConfig.cardY = root.fraction(middleY, root.screenHeight);
+        }
         onResized: newSize => GreetConfig.uiScale = Math.round(Math.max(0.5, Math.min(1.5, newSize)) * 20) / 20
 
         Rectangle {
@@ -358,15 +366,13 @@ ScreenPreview {
         PreviewPart {
             stage: root
             name: "avatar"
-            keyStep: root.screenWidth / 3
+            carrier: card
             factor: root.factor
             visible: GreetConfig.showAvatar
             anchors.horizontalCenter: parent.horizontalCenter
             y: 18
             width: 112
             height: 112
-
-            onMoved: middleX => root.moveCard(middleX)
 
             Rectangle {
                 anchors.fill: parent

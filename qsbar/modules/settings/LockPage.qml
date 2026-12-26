@@ -274,7 +274,7 @@ Column {
 
     Group {
         title: "Position"
-        shown: page.tab !== "background" && page.tab !== "behaviour"
+        shown: page.tab !== "background"
 
         PanelMessage {
             width: parent.width

@@ -30,6 +30,10 @@ Singleton {
     property alias fieldOffset: adapter.fieldOffset
     property alias userX: adapter.userX
     property alias userOffset: adapter.userOffset
+    property alias batteryX: adapter.batteryX
+    property alias batteryY: adapter.batteryY
+    property alias caffeineX: adapter.caffeineX
+    property alias caffeineY: adapter.caffeineY
     property alias rounding: adapter.rounding
     property alias dotRounding: adapter.dotRounding
     property alias avatarRounding: adapter.avatarRounding
@@ -85,6 +89,10 @@ Singleton {
         adapter.fieldOffset = 20;
         adapter.userX = 0;
         adapter.userOffset = 50;
+        adapter.batteryX = -1;
+        adapter.batteryY = -1;
+        adapter.caffeineX = -1;
+        adapter.caffeineY = -1;
     }
 
     // A wrong service name here is a lock screen nothing can unlock.
@@ -149,6 +157,10 @@ exit 0`
             property int fieldOffset: 20
             property int userX: 0
             property int userOffset: 50
+            property real batteryX: -1
+            property real batteryY: -1
+            property real caffeineX: -1
+            property real caffeineY: -1
             property int rounding: 0
             property int dotRounding: 0
             property int avatarRounding: 0

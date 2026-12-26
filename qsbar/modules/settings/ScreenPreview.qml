@@ -22,8 +22,9 @@ Rectangle {
     property real contrast: 0
     property real vibrancy: 0
 
-    // A part is being dragged and sits in the middle.
+    // A part is being dragged and sits in the middle, from side to side or from top to bottom.
     property bool centred: false
+    property bool level: false
 
     readonly property var screen: QsWindow.window ? QsWindow.window.screen : null
     readonly property int screenWidth: stage.screen ? stage.screen.width : 1920
@@ -33,8 +34,19 @@ Rectangle {
 
     signal picked(string part)
 
+    // Where something starts on one side of the screen, as both screens work it out: `fraction` is its middle, or -1 for `home`.
+    function spot(fraction: real, size: real, room: real, home: real): real {
+        return fraction < 0 ? home : Math.round(Math.max(0, Math.min(room - size, fraction * room - size / 2)));
+    }
+
+    // Fine enough for every pixel of an 8K screen.
+    function fraction(middle: real, room: real): real {
+        return Math.round(middle / room * 10000) / 10000;
+    }
+
+    // As much of the window as leaves room for the rows under it.
     width: parent.width
-    height: 300
+    height: Math.max(240, Math.round((QsWindow.window ? QsWindow.window.height : 640) * 0.47))
     radius: Theme.radius
     color: Theme.solidCard
 
@@ -104,6 +116,14 @@ Rectangle {
             height: parent.height
             color: Theme.accent
             visible: stage.centred
+        }
+
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            height: 1
+            color: Theme.accent
+            visible: stage.level
         }
 
         Rectangle {

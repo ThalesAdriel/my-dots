@@ -34,6 +34,17 @@ Singleton {
     readonly property bool clockShowSeconds: settings.clockShowSeconds
     readonly property int clockSize: Math.max(36, Math.min(96, settings.clockSize))
     readonly property string cardPosition: (settings.cardPosition === "left" || settings.cardPosition === "right") ? settings.cardPosition : "center"
+
+    // The middle of each thing as a fraction of the screen, or -1 for where the layout above puts it.
+    readonly property real cardX: settings.cardX
+    readonly property real cardY: settings.cardY
+    readonly property real clockX: settings.clockX
+    readonly property real clockY: settings.clockY
+    readonly property real cornerX: settings.cornerX
+    readonly property real cornerY: settings.cornerY
+    readonly property real batteryX: settings.batteryX
+    readonly property real batteryY: settings.batteryY
+
     readonly property real cardOpacity: Math.max(0.2, Math.min(1.0, settings.cardOpacity))
     readonly property bool showPowerButtons: settings.showPowerButtons
     readonly property bool showSessionMenu: settings.showSessionMenu
@@ -46,6 +57,11 @@ Singleton {
 
     function radius(value, size) {
         return Math.max(0, Math.min(value, size / 2));
+    }
+
+    // Where something starts on one side of the screen, never past the edge of a smaller one.
+    function place(fraction, size, room, home) {
+        return fraction < 0 ? home : Math.round(Math.max(0, Math.min(room - size, fraction * room - size / 2)));
     }
 
     // Some of sysc-greet's themes.
@@ -253,6 +269,14 @@ Singleton {
             property bool clockShowSeconds: false
             property int clockSize: 64
             property string cardPosition: "center"
+            property real cardX: -1
+            property real cardY: -1
+            property real clockX: -1
+            property real clockY: -1
+            property real cornerX: -1
+            property real cornerY: -1
+            property real batteryX: -1
+            property real batteryY: -1
             property real cardOpacity: 0.62
             property bool showPowerButtons: true
             property bool showSessionMenu: true

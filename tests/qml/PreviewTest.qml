@@ -6,7 +6,7 @@ import "root:/modules/settings"
 import "root:/services"
 
 // Uses the preview of a settings page with the mouse and the keyboard. TEST_STEPS is a list of "part>x,y", which drags it by that
-// many pixels of the screen, "part*x,y", which drags its corner, "part", a click, and "part+Key".
+// many pixels of the screen, "part*x,y", which drags its corner, "part", a click, "part+Key", and "=value", a choice in a row.
 ShellRoot {
     id: root
 
@@ -25,6 +25,13 @@ ShellRoot {
                 return found;
         }
         return null;
+    }
+
+    function choose(item: Item, value: string): void {
+        if (item.options !== undefined && item.picked !== undefined && item.options.some(option => option.value === value))
+            item.picked(value);
+        for (const child of item.children)
+            root.choose(child, value);
     }
 
     FloatingWindow {
@@ -48,7 +55,13 @@ ShellRoot {
         interval: 900
         running: true
         onTriggered: {
-            const [, name, action, value] = root.steps[root.step].match(/^(\w+)([>*+]?)(.*)$/);
+            const [, name, action, value] = root.steps[root.step].match(/^(\w*)([>*+=]?)(.*)$/);
+            if (action === "=") {
+                root.choose(page.item, value);
+                root.step++;
+                (root.step < root.steps.length ? act : finish).start();
+                return;
+            }
             root.part = root.find(page.item, name);
             const spot = {
                 x: root.part.width / 2,

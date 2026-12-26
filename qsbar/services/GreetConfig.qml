@@ -34,6 +34,14 @@ Singleton {
     property alias clockShowSeconds: adapter.clockShowSeconds
     property alias clockSize: adapter.clockSize
     property alias cardPosition: adapter.cardPosition
+    property alias cardX: adapter.cardX
+    property alias cardY: adapter.cardY
+    property alias clockX: adapter.clockX
+    property alias clockY: adapter.clockY
+    property alias cornerX: adapter.cornerX
+    property alias cornerY: adapter.cornerY
+    property alias batteryX: adapter.batteryX
+    property alias batteryY: adapter.batteryY
     property alias cardOpacity: adapter.cardOpacity
     property alias showPowerButtons: adapter.showPowerButtons
     property alias showSessionMenu: adapter.showSessionMenu
@@ -208,6 +216,25 @@ Singleton {
         tester.running = true;
     }
 
+    // The card and the clock on one side of the screen, wherever they had been dragged to.
+    readonly property bool arranged: adapter.cardX < 0 && adapter.cardY < 0 && adapter.clockX < 0 && adapter.clockY < 0
+
+    function arrange(side: string): void {
+        adapter.cardPosition = side;
+        adapter.cardX = -1;
+        adapter.cardY = -1;
+        adapter.clockX = -1;
+        adapter.clockY = -1;
+    }
+
+    function restorePlaces(): void {
+        root.arrange(adapter.cardPosition);
+        adapter.cornerX = -1;
+        adapter.cornerY = -1;
+        adapter.batteryX = -1;
+        adapter.batteryY = -1;
+    }
+
     function restoreDefaults(): void {
         root.lastError = "";
         adapter.background = "image";
@@ -226,6 +253,7 @@ Singleton {
         adapter.clockShowSeconds = false;
         adapter.clockSize = 64;
         adapter.cardPosition = "center";
+        root.restorePlaces();
         adapter.cardOpacity = 0.62;
         adapter.showPowerButtons = true;
         adapter.showSessionMenu = true;
@@ -331,6 +359,14 @@ Singleton {
             property bool clockShowSeconds: false
             property int clockSize: 64
             property string cardPosition: "center"
+            property real cardX: -1
+            property real cardY: -1
+            property real clockX: -1
+            property real clockY: -1
+            property real cornerX: -1
+            property real cornerY: -1
+            property real batteryX: -1
+            property real batteryY: -1
             property real cardOpacity: 0.62
             property bool showPowerButtons: true
             property bool showSessionMenu: true

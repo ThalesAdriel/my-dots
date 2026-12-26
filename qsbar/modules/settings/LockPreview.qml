@@ -64,11 +64,27 @@ ScreenPreview {
         precision: root.secondsVisible ? SystemClock.Seconds : SystemClock.Minutes
     }
 
-    Label {
-        x: 30
-        y: 30
+    PreviewPart {
+        id: battery
+
+        stage: root
+        name: "behaviour"
         visible: Battery.present
-        text: Battery.charging ? "(+) " + Battery.percent + "%" : Battery.percent + "% remaining"
+        x: root.spot(LockConfig.batteryX, battery.width, root.screenWidth, 30)
+        y: root.spot(LockConfig.batteryY, battery.height, root.screenHeight, 30)
+        width: charge.width
+        height: charge.height
+
+        onMoved: (middleX, middleY) => {
+            LockConfig.batteryX = root.fraction(middleX, root.screenWidth);
+            LockConfig.batteryY = root.fraction(middleY, root.screenHeight);
+        }
+
+        Label {
+            id: charge
+
+            text: Battery.charging ? "(+) " + Battery.percent + "%" : Battery.percent + "% remaining"
+        }
     }
 
     PreviewPart {
@@ -76,12 +92,15 @@ ScreenPreview {
 
         stage: root
         name: "behaviour"
-        movable: false
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: 21
+        x: root.spot(LockConfig.caffeineX, caffeine.width, root.screenWidth, root.screenWidth - 57)
+        y: root.spot(LockConfig.caffeineY, caffeine.height, root.screenHeight, 21)
         width: 36
         height: 36
+
+        onMoved: (middleX, middleY) => {
+            LockConfig.caffeineX = root.fraction(middleX, root.screenWidth);
+            LockConfig.caffeineY = root.fraction(middleY, root.screenHeight);
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -163,6 +182,9 @@ ScreenPreview {
             radius: root.round(LockConfig.avatarRounding, width)
             color: "transparent"
             border.width: 2
+
+            // Thinner than a pixel here, and without this some of its sides are not drawn.
+            antialiasing: true
             border.color: root.entryBorder
         }
     }
@@ -188,6 +210,9 @@ ScreenPreview {
             radius: root.round(LockConfig.rounding, height)
             color: root.entryBackground
             border.width: 2
+
+            // Thinner than a pixel here, and without this some of its sides are not drawn.
+            antialiasing: true
             border.color: root.entryBorder
         }
 

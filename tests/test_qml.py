@@ -645,18 +645,31 @@ class ScreenPreviews(Wayland):
         self.tab = re.search(r"TAB (\w+)", output).group(1)
         return json.loads((self.lock if page == "LockPage" else self.greet).read_text())
 
+    def charge(self, shell, preview):
+        """Half a battery on both, as there is none here."""
+        label = self.config / shell / "ui/BatteryLabel.qml"
+        text = label.read_text()
+        for name, value in (("present", "true"), ("percent", "50"), ("charging", "false")):
+            text, count = re.subn(rf"(property \w+ {name}): .*", rf"\1: {value}", text)
+            self.assertEqual(count, 1)
+        label.write_text(text)
+        copy = self.config / f"qsbar/modules/settings/{preview}.qml"
+        copy.write_text(copy.read_text().replace("Battery.present", "true").replace("Battery.percent", "50").replace("Battery.charging", "false"))
+
     def test_lock_is_the_real_one(self):
+        self.charge("quicklock", "LockPreview")
         # Without seconds, which would change between the two.
         for values in (
             {},
             {"clockSize": 120, "clockX": -300, "clockOffset": 100, "fieldX": 200, "fieldOffset": -90, "userX": -9000, "userOffset": 9000,
-             "rounding": -1, "caffeine": False, "dateFormat": "dd.MM"},
+             "caffeineX": 0.25, "caffeineY": 3, "batteryX": 0.7, "batteryY": 0.4, "rounding": -1, "caffeine": False, "dateFormat": "dd.MM"},
         ):
             with self.subTest(values=values):
                 self.write(self.lock, **values)
                 self.assertSame("quicklock", "LockPreview")
 
     def test_greeter_is_the_real_one(self):
+        self.charge("quickgreet", "GreeterPreview")
         # Outside greetd it adds a line about being a preview, and nobody has logged in before.
         for file, code, instead in (("config/Config.qml", "!Greetd.available", "false"), ("services/Auth.qml", "Sessions.lastUser", '"tester"')):
             path = self.config / "quickgreet" / file
@@ -667,6 +680,8 @@ class ScreenPreviews(Wayland):
             {"cardPosition": "left", "theme": "nord", "border": "double", "scale": 0.8, "rounding": 12, "clockSize": 90, "cardOpacity": 0.3},
             {"cardPosition": "right", "theme": "tokyo-night", "border": "none", "showAvatar": False, "showPowerButtons": False,
              "showSessionMenu": False, "clockUse12Hour": True},
+            {"cardPosition": "left", "scale": 0.8, "cardX": 0.7, "cardY": 0.6, "clockX": 0.2, "clockY": 0.8, "cornerX": 0.4, "cornerY": 9,
+             "batteryX": 0, "batteryY": 0.5},
         ):
             with self.subTest(values=values):
                 self.write(self.greet, **values)
@@ -707,11 +722,26 @@ class ScreenPreviews(Wayland):
         self.assertGreater(saved["clockSize"], 100)
         self.assertEqual((saved["clockX"], saved["fieldX"], saved["fieldOffset"]), (0, -1, 21))
 
-    def test_drag_the_login_card(self):
-        self.assertEqual(self.use("GreeterPage", "card>400,0")["cardPosition"], "right")
-        self.assertEqual(self.use("GreeterPage", "clock>-800,0")["cardPosition"], "left")
-        self.assertEqual(self.use("GreeterPage", "card+Right")["cardPosition"], "center")
+    def assertPlace(self, saved, name, x, y):
+        self.assertAlmostEqual(saved[name + "X"] * 1280, x, delta=3)
+        self.assertAlmostEqual(saved[name + "Y"] * 720, y, delta=3)
+
+    def test_drag_on_the_login_screen(self):
+        saved = self.use("GreeterPage", "card>300,-90 corner>-600,400")
+        self.assertPlace(saved, "card", 940, 270)
+        self.assertGreater(saved["cornerY"] * 720, 400)
+        # Each one on its own.
+        self.assertEqual((saved["clockX"], saved["clockY"], saved["cardPosition"]), (-1, -1, "center"))
+        # The avatar belongs to the card, and the card stops at the edge and at the middle.
+        self.assertPlace(self.use("GreeterPage", "avatar>-9000,-9000"), "card", 154, 102)
+        self.assertPlace(self.use("GreeterPage", "card>483,255"), "card", 640, 360)
+        self.assertEqual(self.use("GreeterPage", "card+Right")["cardX"], 0.5008)
         self.assertLess(self.use("GreeterPage", "card card*-60,-40")["scale"], 0.9)
+
+    def test_layouts_of_the_login_screen(self):
+        saved = self.use("GreeterPage", "card>300,-90 clock>-200,300 corner>-600,400 =right")
+        self.assertEqual([saved[key] for key in ("cardPosition", "cardX", "cardY", "clockX", "clockY")], ["right", -1, -1, -1, -1])
+        self.assertGreater(saved["cornerY"], 0)
 
 
 class EveryFileLoads(Wayland):

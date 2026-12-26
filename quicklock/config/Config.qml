@@ -94,6 +94,12 @@ Singleton {
     readonly property int userX: settings.userX
     readonly property int userOffset: settings.userOffset
     readonly property int userGap: 14
+
+    // The middle of the battery and of the coffee as a fraction of the screen, or -1 for their own corner.
+    readonly property real batteryX: settings.batteryX
+    readonly property real batteryY: settings.batteryY
+    readonly property real caffeineX: settings.caffeineX
+    readonly property real caffeineY: settings.caffeineY
     readonly property int statusMarginX: 30
     readonly property int statusMarginY: 30
 
@@ -118,6 +124,10 @@ Singleton {
     function inside(offset, size, room) {
         const most = Math.max(0, (room - size) / 2);
         return Math.round(Math.max(-most, Math.min(most, offset)));
+    }
+
+    function place(fraction, size, room, home) {
+        return fraction < 0 ? home : Math.round(Math.max(0, Math.min(room - size, fraction * room - size / 2)));
     }
 
     readonly property string placeholderText: "<i>Input Password...</i>"
@@ -183,6 +193,10 @@ Singleton {
             property int fieldOffset: 20
             property int userX: 0
             property int userOffset: 50
+            property real batteryX: -1
+            property real batteryY: -1
+            property real caffeineX: -1
+            property real caffeineY: -1
             property int rounding: 0
             property int dotRounding: 0
             property int avatarRounding: 0
