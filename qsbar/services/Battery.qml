@@ -25,6 +25,10 @@ Singleton {
     property int timeToFull: 0
     property int health: 0
 
+    // Whether a charger is connected, which a full battery does not say.
+    property bool online: false
+    readonly property bool pluggedIn: root.present && (root.online || root.charging)
+
     readonly property bool charging: root.present && root.status === "Charging"
     readonly property bool full: root.present && root.status === "Full"
     readonly property bool notCharging: root.present && root.status === "Not charging"
@@ -51,7 +55,7 @@ Singleton {
             return "Charge limited";
         if (root.full)
             return "Fully charged";
-        if (root.notCharging)
+        if (root.notCharging || root.pluggedIn)
             return "Not charging";
         return "On battery";
     }
@@ -115,6 +119,7 @@ Singleton {
     readonly property string probeScript: `export LC_ALL=C
 
 bat_found=0
+online=0
 total_now=0
 total_full=0
 total_design=0
@@ -130,12 +135,20 @@ for d in /sys/class/power_supply/*; do
     [ -d "$d" ] || continue
     [ -r "$d/type" ] || continue
     t=$(cat "$d/type" 2>/dev/null)
-    [ "$t" = "Battery" ] || continue
 
     if [ -r "$d/scope" ]; then
         sc=$(cat "$d/scope" 2>/dev/null)
         [ "$sc" = "Device" ] && continue
     fi
+
+    # A USB-C charger can show up as USB instead of Mains, and 2 is a programmable one.
+    case $t in
+        Mains|USB)
+            on=$(cat "$d/online" 2>/dev/null)
+            case $on in 1|2) online=1 ;; esac
+            ;;
+    esac
+    [ "$t" = "Battery" ] || continue
 
     if [ -r "$d/present" ]; then
         pr=$(cat "$d/present" 2>/dev/null)
@@ -229,6 +242,7 @@ if [ "$bat_found" = "1" ]; then
     echo "source=sysfs"
     echo "present=1"
     echo "status=$status"
+    echo "online=$online"
     echo "cap_sum=$cap_sum"
     echo "cap_count=$cap_count"
     echo "total_now=$total_now"
@@ -244,8 +258,10 @@ fi
 if command -v upower >/dev/null 2>&1; then
     dev=$(upower -e 2>/dev/null | grep -i -E 'BAT|battery' | head -n 1)
     if [ -n "$dev" ]; then
+        upower -d 2>/dev/null | grep -Eq '^ *online: +yes' && online=1
         echo "source=upower"
         echo "present=1"
+        echo "online=$online"
         echo "limit_path=$limit_path"
         echo "limit_kind=$limit_kind"
         echo "limit_val=$limit_val"
@@ -344,6 +360,7 @@ exit 127`
         root.applyLimitReadback(kv["limit_path"] || "", kv["limit_kind"] || "", kv["limit_val"] || "");
 
         const source = kv["source"] || "none";
+        root.online = kv["online"] === "1";
         if (source === "none" || kv["present"] !== "1") {
             root.present = false;
             root.percent = 0;

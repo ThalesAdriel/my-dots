@@ -11,8 +11,12 @@ BarButton {
     readonly property real level: Battery.level
     readonly property int percent: Battery.percent
     readonly property bool charging: Battery.charging
-    readonly property bool full: Battery.full
     readonly property bool low: Battery.low
+
+    // The bolt or the plug, inside the battery unless the percentage is already there.
+    readonly property string powerGlyph: root.charging ? Glyphs.bolt : Battery.pluggedIn ? Glyphs.plug : ""
+    readonly property bool glyphInside: root.powerGlyph !== "" && !root.showInsideNumber
+    readonly property bool glyphOutside: root.powerGlyph !== "" && root.showInsideNumber
     readonly property bool saverMode: root.present && !root.charging && (PowerProfiles.active === "power-saver" || Battery.chargeLimited)
     readonly property string percentStyle: {
         const s = Settings.batteryPercentStyle;
@@ -82,7 +86,7 @@ BarButton {
             id: iconRow
 
             anchors.centerIn: parent
-            spacing: root.charging || root.saverMode ? 2 : 1
+            spacing: root.glyphOutside || root.saverMode ? 2 : 1
 
             // Crisp Font Awesome-proportioned battery body with 1.5px outline and proportional fill.
             Rectangle {
@@ -155,6 +159,7 @@ BarButton {
                         }
 
                         Rectangle {
+                            visible: !root.glyphInside
                             width: fillArea.width
                             height: fillArea.height
                             radius: Math.max(1, root.bodyRadius - root.outlineWidth)
@@ -195,13 +200,70 @@ BarButton {
                             }
                         }
                     }
+
+                    // The fill again with the bolt or the plug on top, and a gap cut around it so it reads over any level.
+                    Canvas {
+                        id: glyphCanvas
+
+                        property color tone: root.accentTone
+                        readonly property color glyphColor: Theme.textPrimary
+                        readonly property string glyph: root.powerGlyph
+                        readonly property real filled: fillClip.width
+                        readonly property int glyphSize: Math.round(root.bodyHeight * 0.66)
+
+                        anchors.fill: parent
+                        visible: root.glyphInside
+
+                        onToneChanged: requestPaint()
+                        onGlyphColorChanged: requestPaint()
+                        onGlyphChanged: requestPaint()
+                        onFilledChanged: requestPaint()
+                        onGlyphSizeChanged: requestPaint()
+
+                        Behavior on tone {
+                            ColorAnimation {
+                                duration: Theme.durationBase
+                                easing.type: Easing.Bezier
+                                easing.bezierCurve: Theme.easingCurve
+                            }
+                        }
+
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.reset();
+
+                            const radius = Math.max(1, root.bodyRadius - root.outlineWidth);
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.rect(0, 0, glyphCanvas.filled, height);
+                            ctx.clip();
+                            ctx.beginPath();
+                            ctx.roundedRect(0, 0, width, height, radius, radius);
+                            ctx.fillStyle = glyphCanvas.tone;
+                            ctx.fill();
+                            ctx.restore();
+
+                            if (glyphCanvas.glyph === "")
+                                return;
+                            ctx.font = "900 " + glyphCanvas.glyphSize + "px '" + Theme.iconFamily + "'";
+                            ctx.textAlign = "center";
+                            ctx.textBaseline = "middle";
+                            ctx.lineJoin = "round";
+                            ctx.lineWidth = 2.4;
+                            ctx.globalCompositeOperation = "destination-out";
+                            ctx.strokeText(glyphCanvas.glyph, width / 2, height / 2);
+                            ctx.globalCompositeOperation = "source-over";
+                            ctx.fillStyle = glyphCanvas.glyphColor;
+                            ctx.fillText(glyphCanvas.glyph, width / 2, height / 2);
+                        }
+                    }
                 }
             }
 
             // Crisp Font Awesome-style terminal nub.
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !root.charging && !root.saverMode
+                visible: !root.glyphOutside && !root.saverMode
                 width: 2
                 height: Math.max(4, Math.round(root.bodyHeight * 0.44))
                 radius: 1
@@ -216,20 +278,20 @@ BarButton {
                 }
             }
 
-            // Font Awesome bolt when charging.
+            // The bolt or the plug next to the battery, when the percentage takes the inside.
             IconText {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.charging
+                visible: root.glyphOutside
                 fillBarHeight: false
-                text: Glyphs.bolt
-                color: "#2ec27e"
+                text: root.powerGlyph
+                color: root.accentTone
                 font.pixelSize: Math.max(9, Math.round(root.bodyHeight * 0.84))
             }
 
             // Font Awesome '+' when power saver or charge limit is active.
             IconText {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.saverMode
+                visible: root.saverMode && !root.glyphOutside
                 fillBarHeight: false
                 text: Glyphs.plus
                 color: "#f5c211"

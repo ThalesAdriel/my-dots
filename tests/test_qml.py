@@ -255,6 +255,48 @@ class GreeterKeyboard(Qml):
                 self.assertEqual(self.greeter(text), "br|abnt2")
 
 
+class BatteryIcon(Wayland):
+    def icon(self, style="right", **supplies):
+        power = self.tmp / "power"
+        shutil.rmtree(power, ignore_errors=True)
+        for name, files in supplies.items():
+            (power / name).mkdir(parents=True)
+            for file, value in files.items():
+                (power / name / file).write_text(f"{value}\n")
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        service = target / "services/Battery.qml"
+        self.assertIn("/sys/class/power_supply/", service.read_text())
+        service.write_text(service.read_text().replace("/sys/class/power_supply/", f"{power}/"))
+        shutil.copy(REPO / "tests/qml/BatteryTest.qml", target / "shell.qml")
+        output = self.launch(target / "shell.qml", TEST_STYLE=style, **self.wayland)
+        return re.search(r"STATE (\w+ \w+)", output).group(1)
+
+    @staticmethod
+    def battery(status, capacity=100):
+        return {"type": "Battery", "status": status, "capacity": capacity}
+
+    def test_full_shows_the_charger(self):
+        self.assertEqual(self.icon(BAT0=self.battery("Full"), AC={"type": "Mains", "online": 1}), "plug inside")
+        self.assertEqual(self.icon(BAT0=self.battery("Full"), AC={"type": "Mains", "online": 0}), "none nowhere")
+
+    def test_not_charging_shows_the_charger(self):
+        self.assertEqual(self.icon(BAT0=self.battery("Not charging", 80), AC={"type": "Mains", "online": 1}), "plug inside")
+
+    def test_charging_shows_the_bolt(self):
+        self.assertEqual(self.icon(BAT0=self.battery("Charging", 50), AC={"type": "Mains", "online": 1}), "bolt inside")
+
+    def test_usb_c_charger(self):
+        self.assertEqual(self.icon(BAT0=self.battery("Full"), usb={"type": "USB", "online": 1}), "plug inside")
+
+    def test_a_wireless_mouse_is_not_a_charger(self):
+        self.assertEqual(self.icon(BAT0=self.battery("Discharging", 50), mouse={"type": "USB", "scope": "Device", "online": 1}), "none nowhere")
+
+    def test_percentage_inside_moves_the_icon_out(self):
+        self.assertEqual(self.icon("inside", BAT0=self.battery("Full"), AC={"type": "Mains", "online": 1}), "plug outside")
+        self.assertEqual(self.icon("inside", BAT0=self.battery("Charging", 50), AC={"type": "Mains", "online": 1}), "bolt outside")
+
+
 class EveryFileLoads(Wayland):
     def check(self, shell):
         root = REPO / shell
