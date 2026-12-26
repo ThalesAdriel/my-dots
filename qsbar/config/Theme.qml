@@ -70,7 +70,6 @@ Singleton {
     readonly property string sansFamily: resolveFamily(["Segoe UI", "Ubuntu", "Cantarell", "Noto Sans", "DejaVu Sans"])
     readonly property string monoFamily: resolveFamily(["JetBrainsMono Nerd Font", "JetBrains Mono", "Ubuntu Mono", "Noto Sans Mono", "DejaVu Sans Mono"])
     readonly property string iconFamily: resolveFamily(["Font Awesome 7 Free Solid", "Font Awesome 6 Free Solid", "Font Awesome 7 Free", "Font Awesome 6 Free", "Font Awesome 5 Free", "Symbols Nerd Font", "JetBrainsMono Nerd Font"])
-    readonly property string nerdFamily: resolveFamily(["Symbols Nerd Font", "JetBrainsMono Nerd Font", "NotoSans Nerd Font"])
 
     // Font Awesome Free splits Brands off into its own family, and only the bluetooth glyph needs it.
     readonly property string brandFamily: resolveFamily(["Font Awesome 7 Brands Regular", "Font Awesome 7 Brands", "Font Awesome 6 Brands Regular", "Font Awesome 6 Brands", "Font Awesome 5 Brands Regular", "Font Awesome 5 Brands", "Symbols Nerd Font"])

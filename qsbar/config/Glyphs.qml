@@ -15,8 +15,6 @@ Singleton {
 
     readonly property string bell: ""
     readonly property string bellOff: ""
-    readonly property string bellNerd: "󱨇"
-    readonly property string bellOffNerd: "󰂛"
     readonly property string idleBlocked: ""
     readonly property string idleAllowed: ""
     readonly property string expand: ""
