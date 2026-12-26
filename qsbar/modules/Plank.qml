@@ -228,6 +228,9 @@ Scope {
             required property var modelData
             screen: modelData
 
+            readonly property var hyprMonitor: Hyprland.monitorFor(dockWindow.screen)
+            readonly property int monitorId: dockWindow.hyprMonitor ? dockWindow.hyprMonitor.id : -1
+
             readonly property bool plankEnabled: PlankService.enabled
             readonly property bool autoHide: PlankService.autoHide
             readonly property int iconSize: PlankService.iconSize
@@ -957,7 +960,7 @@ Scope {
                                         dockWindow.draggingUnpinned = false;
                                         dockWindow.dragInsertPinSlot = -1;
                                         clickBounceAnim.restart();
-                                        PlankService.activateItem(itemData);
+                                        PlankService.activateItem(itemData, dockWindow.monitorId);
                                     } else if (event.button === Qt.MiddleButton) {
                                         dockDelegate.isDraggingThis = false;
                                         dockDelegate.dragOffset = 0;
@@ -979,7 +982,7 @@ Scope {
                                             menuItems.push({
                                                 label: itemData.focused && itemData.windowCount > 1 ? "Next Window" : "Focus Window",
                                                 icon: Glyphs.windowMaximize,
-                                                action: () => PlankService.activateItem(itemData)
+                                                action: () => PlankService.activateItem(itemData, dockWindow.monitorId)
                                             });
                                             menuItems.push({
                                                 label: "New Window",

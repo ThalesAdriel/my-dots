@@ -155,6 +155,7 @@ done`
                 pid: Number(c.pid || 0),
                 title: String(c.title || cls),
                 workspaceId: c.workspace ? Number(c.workspace.id) : 0,
+                monitor: Number(c.monitor !== undefined ? c.monitor : -1),
                 focusHistoryID: Number(c.focusHistoryID !== undefined ? c.focusHistoryID : 999),
                 focused: isFocused
             });
@@ -590,21 +591,24 @@ done`
             Quickshell.execDetached(["gtk-launch", String(item.appId)]);
     }
 
-    function activateItem(item: var): void {
+    // The app's windows on this monitor first, then the rest, each part from the most recent to the oldest.
+    function windowsFrom(item: var, monitor: int): var {
+        const wins = item.windows || [];
+        return wins.filter(w => w.monitor === monitor).concat(wins.filter(w => w.monitor !== monitor));
+    }
+
+    // monitor is the Hyprland id of the one whose Plank was clicked.
+    function activateItem(item: var, monitor: int): void {
         if (!item || item.isSeparator)
             return;
-        const wins = item.windows || [];
+        const wins = root.windowsFrom(item, monitor);
         if (wins.length === 0) {
             root.launchItem(item);
             return;
         }
 
-        if (item.focused && wins.length > 1) {
-            root.focusClient(wins[1]);
-            return;
-        }
-
-        root.focusClient(wins[0]);
+        // Already in this app: go to the next one instead of staying where I am.
+        root.focusClient(wins.find(w => !w.focused) || wins[0]);
     }
 
     function closeAddresses(addresses: var): void {
@@ -923,6 +927,8 @@ done`
         activewindowv2: true,
         movewindow: true,
         movewindowv2: true,
+        moveworkspace: true,
+        moveworkspacev2: true,
         changefloatingmode: true,
         fullscreen: true
     })

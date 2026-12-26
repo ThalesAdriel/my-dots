@@ -38,7 +38,8 @@ ShellRoot {
 
 class Qml(Sandbox):
     def launch(self, shell_qml, **env):
-        self.stub("hyprctl", "echo '[]'\n")
+        if not (self.bin / "hyprctl").exists():
+            self.stub("hyprctl", "echo '[]'\n")
         try:
             result = subprocess.run(
                 ["qs", "--no-color", "-p", str(shell_qml)],
@@ -132,6 +133,45 @@ class Wayland(Qml):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+
+class PlankMonitor(Qml):
+    """Two monitors, 0 and 1. The windows go from the most recent to the oldest."""
+
+    def click(self, monitor, *windows):
+        clients = [
+            {"address": f"0x{address}", "mapped": True, "class": "testapp", "title": address, "pid": 100,
+             "monitor": on, "workspace": {"id": on + 1}, "focusHistoryID": order if focused else order + 1}
+            for order, (address, on, focused) in enumerate(windows)
+        ]
+        (self.tmp / "clients.json").write_text(json.dumps(clients))
+        log = self.tmp / "hyprctl.log"
+        log.write_text("")
+        self.stub("hyprctl", f'case "$*" in *clients*) cat "{self.tmp}/clients.json" ;; *) echo "$*" >> "{log}" ;; esac\n')
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml/PlankTest.qml", target / "shell.qml")
+        self.launch(target / "shell.qml", TEST_MONITOR=str(monitor), QT_QPA_PLATFORM="offscreen")
+        asked = set(re.findall(r"address:0x(\w+)", log.read_text()))
+        self.assertEqual(len(asked), 1, log.read_text())
+        return asked.pop()
+
+    def test_window_of_the_clicked_monitor_wins(self):
+        windows = [("a1", 0, False), ("b1", 1, False), ("b2", 1, False)]
+        self.assertEqual(self.click(1, *windows), "b1")
+        self.assertEqual(self.click(0, *windows), "a1")
+
+    def test_other_monitor_when_there_is_none_here(self):
+        self.assertEqual(self.click(1, ("a1", 0, False), ("a2", 0, False)), "a1")
+
+    def test_next_window_stays_on_the_monitor(self):
+        self.assertEqual(self.click(1, ("b1", 1, True), ("a1", 0, False), ("b2", 1, False)), "b2")
+
+    def test_next_window_goes_to_the_other_monitor_after_this_one(self):
+        self.assertEqual(self.click(1, ("b1", 1, True), ("a1", 0, False)), "a1")
+
+    def test_focused_on_the_other_monitor(self):
+        self.assertEqual(self.click(1, ("a1", 0, True), ("a2", 0, False), ("b1", 1, False)), "b1")
 
 
 class GreeterKeyboard(Qml):
