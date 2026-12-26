@@ -1,3 +1,7 @@
+// The atlas that small icons share is as wide as the screen by default, about 7 MB for a few icons.
+//@ pragma Env QSG_ATLAS_WIDTH=512
+//@ pragma Env QSG_ATLAS_HEIGHT=512
+
 import QtQuick
 import Quickshell
 import "root:/modules"

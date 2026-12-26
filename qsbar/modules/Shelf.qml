@@ -22,6 +22,10 @@ Scope {
     readonly property bool sharesEdgeWithPlank: PlankService.enabled && PlankService.position === ShelfService.position
     readonly property bool shouldBeOpen: ShelfService.enabled && ShelfService.open
 
+    // What the edge of the screen reacts to: an external file/image/link drag, and the pointer while something is parked.
+    readonly property bool catchesDrags: ShelfService.enabled && ShelfService.autoOpenOnDrag
+    readonly property bool catchesHover: ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0
+
     function syncScreen(): void {
         if (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name)
             scope.openedOn = Hyprland.focusedMonitor.name;
@@ -138,14 +142,17 @@ Scope {
         }
     }
 
-    // Thin invisible edge drag-sensor: NO MouseArea so normal clicks/scrolls pass through untouched,
-    // ONLY a DropArea that auto-opens the Shelf when an external file/image/link drag hits the edge.
+    // One invisible window for both, since each window costs a GPU context of its own.
+    // It takes the clicks of whatever is under it, so it is only as wide as the pointer needs to find it.
     Loader {
-        active: ShelfService.enabled && ShelfService.autoOpenOnDrag && !scope.rendered
+        active: (scope.catchesDrags || scope.catchesHover) && !scope.rendered
 
         sourceComponent: Component {
             PanelWindow {
-                id: edgeDragSensor
+                id: edgeSensor
+
+                // If Plank shares the same vertical screen edge, hovering is restricted to the top 35% so it never conflicts with Plank.
+                readonly property int hoverHeight: scope.sharesEdgeWithPlank ? Math.max(120, Math.round(((edgeSensor.screen ? edgeSensor.screen.height : 1080) - Theme.barHeight - 24) * 0.35)) : 0
 
                 screen: scope.targetScreen()
 
@@ -153,25 +160,27 @@ Scope {
                     left: scope.isLeft
                     right: !scope.isLeft
                     top: true
-                    bottom: true
+                    bottom: scope.catchesDrags || !scope.sharesEdgeWithPlank
                 }
 
                 margins {
                     top: Theme.barHeight + 24
-                    bottom: 24
+                    bottom: edgeSensor.anchors.bottom ? 24 : 0
                 }
 
                 WlrLayershell.namespace: "qsbar"
                 WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-                implicitWidth: 10
+                implicitWidth: 3
+                implicitHeight: Math.max(1, edgeSensor.hoverHeight)
                 exclusiveZone: 0
                 color: "transparent"
                 visible: true
 
                 DropArea {
                     anchors.fill: parent
+                    enabled: scope.catchesDrags
 
                     onEntered: drag => {
                         if (drag.hasUrls || drag.hasText || drag.hasHtml) {
@@ -189,63 +198,34 @@ Scope {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    // Thin 3px edge hover sensor (only active when showOnHover is enabled and Shelf has items).
-    // If Plank shares the same vertical screen edge, restricted to the top 35% so it never conflicts with Plank.
-    Loader {
-        active: ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0 && !scope.rendered
-
-        sourceComponent: Component {
-            PanelWindow {
-                id: edgeHoverSensor
-
-                screen: scope.targetScreen()
-
-                anchors {
-                    left: scope.isLeft
-                    right: !scope.isLeft
-                    top: true
-                    bottom: !scope.sharesEdgeWithPlank
-                }
-
-                margins {
-                    top: Theme.barHeight + 24
-                    bottom: scope.sharesEdgeWithPlank ? 0 : 24
-                }
-
-                WlrLayershell.namespace: "qsbar"
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-                implicitWidth: 3
-                implicitHeight: scope.sharesEdgeWithPlank ? Math.max(120, Math.round(((edgeHoverSensor.screen ? edgeHoverSensor.screen.height : 1080) - Theme.barHeight - 24) * 0.35)) : 1
-                exclusiveZone: 0
-                color: "transparent"
-                visible: true
 
                 Timer {
                     id: hoverOpenTimer
 
                     interval: 140
                     onTriggered: {
-                        if (edgeHover.hovered && ShelfService.enabled && ShelfService.showOnHover && ShelfService.items.length > 0 && !ShelfService.open) {
+                        if (edgeHover.hovered && scope.catchesHover && !ShelfService.open) {
                             scope.openedByHover = true;
                             scope.openShelf();
                         }
                     }
                 }
 
-                HoverHandler {
-                    id: edgeHover
+                Item {
+                    width: parent.width
+                    height: edgeSensor.hoverHeight > 0 ? edgeSensor.hoverHeight : parent.height
 
-                    onHoveredChanged: {
-                        if (hovered)
-                            hoverOpenTimer.restart();
-                        else
-                            hoverOpenTimer.stop();
+                    HoverHandler {
+                        id: edgeHover
+
+                        enabled: scope.catchesHover
+
+                        onHoveredChanged: {
+                            if (hovered)
+                                hoverOpenTimer.restart();
+                            else
+                                hoverOpenTimer.stop();
+                        }
                     }
                 }
             }
