@@ -34,6 +34,9 @@ ShellRoot {
     ScreenshotThumbnail {
     }
 
+    TextSelection {
+    }
+
     // One instance, not one per output.
     MediaKeys {
     }

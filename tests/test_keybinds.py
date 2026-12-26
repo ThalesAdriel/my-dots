@@ -97,7 +97,7 @@ echo "fake,backlight,$level,$level%,100"
 
 
 class TextRecognition(Sandbox):
-    """Super + Shift + X with the real script and everything it calls faked, tesseract too."""
+    """Super + Shift + X with the real script and everything it calls faked, tesseract and the bar too."""
 
     def setUp(self):
         super().setUp()
@@ -107,20 +107,32 @@ class TextRecognition(Sandbox):
             folder.mkdir(parents=True)
             for code in codes:
                 (folder / f"{code}.traineddata").touch()
-        self.stub("qs", "echo eng+por\n")
+        # Keeps what it is given, as the script deletes the files, and if the screen was still at the time.
+        self.stub("qs", f"""shift 5
+case "$1" in
+  begin) echo eng+por ;;
+  open) printf 'open %s|%s|%s\\n' "$2" "$(cat "$3")" "$([ -e "{self.tmp}/still" ] && [ ! -e "{self.tmp}/moving" ] && echo still)" >> "{self.tmp}/shown" ;;
+  words) printf 'words %s\\n' "$(cat "$2")" >> "{self.tmp}/shown"; [ -z "$3" ] || cat "$3" >> "{self.tmp}/shown" ;;
+esac
+""")
         self.stub("hyprpicker", f'trap "touch {self.tmp}/moving; exit" TERM\nrm -f "{self.tmp}/moving"; touch "{self.tmp}/still"\nwhile sleep 0.02; do :; done\n')
-        self.stub("slurp", "echo 10,20 300x40\n")
+        self.stub("slurp", "echo -10,20 300x40\n")
         self.stub("grim", 'echo "picture $2" > "$3"\n')
         self.stub("ffmpeg", 'while [ "$1" != -i ]; do shift; done; cat "${2#file:}"\n')
-        self.stub("tesseract", f'echo "$@" > "{self.tmp}/asked"; ls "$4" >> "{self.tmp}/asked"; cat > "{self.tmp}/seen"; cat "{self.tmp}/text"\n')
+        self.stub("tesseract", f'echo "$@" > "{self.tmp}/asked"; ls "$4" >> "{self.tmp}/asked"; cat > "{self.tmp}/seen"; cp "{self.tmp}/text" "$2.txt"; cp "{self.tmp}/table" "$2.tsv"\n')
         self.stub("wl-copy", f'cat > "{self.tmp}/copied"\n')
         self.stub("notify-send", f'printf "%s\\n" "$@" >> "{self.tmp}/notified"\n')
         self.text = self.tmp / "text"
-        self.text.write_text("Olá, <mundo> & cia\nsegunda           linha\n\n")
+        self.text.write_text("Olá, <mundo> & cia\nsegunda           linha\n\n\n日本語 fim\n\n")
+        words = [(1, "Olá,"), (1, "<mundo>"), (1, "&"), (1, "cia"), (2, "segunda"), (2, "linha"), (3, "日本"), (3, "語"), (3, "fim"), (4, " ")]
+        table = ["level page_num block_num par_num line_num word_num left top width height conf text".split(), [1, 1, 0, 0, 0, 0, 0, 0, 1000, 100, -1, ""]]
+        for place, (line, word) in enumerate(words):
+            table += [[4, 1, 1, 1, line, 0, 0, 0, 1000, 20, -1, ""], [5, 1, 1, 1, line, 1, place * 100, line * 20, 50, 10, 96.5, word]]
+        (self.tmp / "table").write_text("".join("\t".join(map(str, row)) + "\n" for row in table))
 
     def read(self, *args, code=0):
-        """What was copied and what the notification said."""
-        for name in ("copied", "notified", "seen"):
+        """What was copied, what the notification said and what was given to the bar."""
+        for name in ("copied", "notified", "seen", "shown"):
             (self.tmp / name).unlink(missing_ok=True)
         script = self.config / "hypr/hyprland/scripts/screenshot_text.sh"
         env = self.env(TESSDATA_PREFIX=str(self.system), TMPDIR=str(self.runtime), LC_ALL="C.UTF-8")
@@ -130,48 +142,78 @@ class TextRecognition(Sandbox):
         if (self.tmp / "still").exists():
             time.sleep(0.1)
             self.assertTrue((self.tmp / "moving").exists(), "the screen is still frozen")
-        said = (self.tmp / "notified").read_text().splitlines()[2:] if (self.tmp / "notified").exists() else []
-        return (self.tmp / "copied").read_text() if (self.tmp / "copied").exists() else None, said
+        copied, said, shown = ((self.tmp / name).read_text() if (self.tmp / name).exists() else None for name in ("copied", "notified", "shown"))
+        return copied, said.splitlines()[2:] if said else [], shown.splitlines() if shown else []
+
+    def close_bar(self):
+        self.stub("qs", "exit 255\n")
 
     def languages(self):
         asked = (self.tmp / "asked").read_text().split()
         return asked[asked.index("-l") + 1], sorted(name for name in asked if name.endswith(".traineddata"))
 
-    def test_copies_the_text_of_the_region(self):
-        copied, said = self.read()
-        self.assertEqual(copied, "Olá, <mundo> & cia\nsegunda linha")
-        # The body of a notification is markup.
-        self.assertEqual(said, ["Text copied", "Olá, &lt;mundo> &amp; cia segunda linha"])
-        self.assertEqual((self.tmp / "seen").read_text(), "picture 10,20 300x40\n")
+    def test_shows_the_region_and_then_its_words(self):
+        copied, said, shown = self.read()
+        self.assertEqual((copied, said), (None, []))
+        # Before the screen moves again, and with the empty line and the missing spaces of the text.
+        self.assertEqual(shown, [
+            "open -10,20 300x40|picture -10,20 300x40|still",
+            "words picture -10,20 300x40",
+            "0\t0\t0.2\t0.05\t0.1\tOlá,",
+            "0\t0.1\t0.2\t0.05\t0.1\t <mundo>",
+            "0\t0.2\t0.2\t0.05\t0.1\t &",
+            "0\t0.3\t0.2\t0.05\t0.1\t cia",
+            "1\t0.4\t0.4\t0.05\t0.1\tsegunda",
+            "1\t0.5\t0.4\t0.05\t0.1\t linha",
+            "3\t0.6\t0.6\t0.05\t0.1\t日本",
+            "3\t0.7\t0.6\t0.05\t0.1\t語",
+            "3\t0.8\t0.6\t0.05\t0.1\t fim",
+        ])
+        self.assertEqual((self.tmp / "seen").read_text(), "picture -10,20 300x40\n")
         # From the two folders at once, and only the ones that are on.
         self.assertEqual(self.languages(), ("eng+por", ["eng.traineddata", "por.traineddata"]))
 
+    def test_copies_what_was_selected(self):
+        copied, said, shown = self.read("--copy", "a <b> & c\n\n  d")
+        self.assertEqual(copied, "a <b> & c\n\n  d")
+        # The body of a notification is markup.
+        self.assertEqual(said, ["Text copied", "a &lt;b> &amp; c    d"])
+        self.assertEqual(shown, [])
+
+    def test_copies_everything_with_the_bar_closed(self):
+        self.close_bar()
+        copied, said, _ = self.read()
+        self.assertEqual(copied, "Olá, <mundo> & cia\nsegunda linha\n\n日本語 fim")
+        self.assertEqual(said[0], "Text copied")
+        # Every language that was downloaded.
+        self.assertEqual(self.languages()[0], "eng+jpn+por")
+
     def test_esc_does_nothing(self):
         self.stub("slurp", "exit 1\n")
-        self.assertEqual(self.read(), (None, []))
+        self.assertEqual(self.read(), (None, [], []))
 
-    def test_no_text_leaves_the_clipboard_alone(self):
+    def test_no_text_closes_and_leaves_the_clipboard_alone(self):
         self.text.write_text(" \n\n")
-        self.assertEqual(self.read(), (None, ["No text found"]))
+        copied, said, shown = self.read()
+        self.assertEqual((copied, said, shown[1:]), (None, ["No text found"], ["words picture -10,20 300x40"]))
+        self.close_bar()
+        self.assertEqual(self.read(), (None, ["No text found"], []))
 
     def test_a_picture_that_cannot_be_read(self):
-        for broken in ("ffmpeg", "grim"):
+        # The one that fails first is the one after it is on the screen.
+        for broken, shown in (("ffmpeg", 2), ("grim", 0)):
             with self.subTest(broken=broken):
                 self.stub(broken, "exit 1\n")
-                self.assertEqual(self.read(code=1), (None, ["Could not read the text"]))
+                copied, said, given = self.read(code=1)
+                self.assertEqual((copied, said, len(given)), (None, ["Could not read the text"], shown))
 
     def test_a_screenshot_already_taken(self):
         self.stub("slurp", "exit 1\n")
         shot = self.tmp / "a shot: 1.png"
         shot.write_text("saved picture\n")
-        self.assertEqual(self.read(str(shot))[1][0], "Text copied")
+        self.assertEqual(self.read(str(shot))[2][:2], ["open |saved picture|", "words saved picture"])
         self.assertEqual((self.tmp / "seen").read_text(), "saved picture\n")
         self.assertTrue(shot.exists())
-
-    def test_every_downloaded_one_with_the_bar_closed(self):
-        self.stub("qs", "exit 255\n")
-        self.read()
-        self.assertEqual(self.languages()[0], "eng+jpn+por")
 
     def test_no_language(self):
         # All of them off, or on and gone, says so before a region is asked for.

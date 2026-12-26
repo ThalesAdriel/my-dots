@@ -40,7 +40,7 @@ Column {
         PanelMessage {
             width: parent.width
             visible: !SettingsContext.searching
-            text: "Super + Shift + X copies the text in a region of the screen, read in the languages that are on. The fewer, the faster."
+            text: "Super + Shift + X finds the text in a region of the screen, to select and copy it. It is read in the languages that are on. The fewer, the faster."
         }
 
         Repeater {

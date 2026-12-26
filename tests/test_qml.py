@@ -316,7 +316,7 @@ class SettingsWindow(Wayland):
 
     def test_tells_the_script_what_to_read(self):
         # From the first moment, with Settings never opened.
-        self.assertEqual(self.ask("screenshot", "languages"), "eng\n")
+        self.assertEqual(self.ask("text", "begin"), "eng\n")
 
     def test_is_not_closed_from_another_workspace(self):
         self.settings("toggle")
@@ -366,6 +366,104 @@ class Shelf(Wayland):
 
     def test_on_a_monitor_without_a_bar(self):
         self.assertEqual(self.use("open:2", barMonitor="HEADLESS-1"), ["1:"])
+
+
+class TextSelection(Wayland):
+    """The text of a picture, over the two monitors it can come from, and a picture of 400 by 100."""
+
+    monitors = 2
+
+    def setUp(self):
+        super().setUp()
+        self.sway("output HEADLESS-1 position 0 0; output HEADLESS-2 position -1280 0")
+        script = self.write("hypr/hyprland/scripts/screenshot_text.sh", f'#!/bin/sh\nprintf "%s\\n" "$@" > "{self.tmp}/copied"\n')
+        script.chmod(0o755)
+        self.picture, self.other = self.tmp / "a.ppm", self.tmp / "b.ppm"
+        for picture in (self.picture, self.other):
+            picture.write_bytes(b"P6 400 100 255\n" + bytes(400 * 100 * 3))
+        self.table = self.words("first", (0, 10, 10, 40, "Two"), (0, 60, 10, 80, " words"), (0, 300, 12, 50, " far"), (2, 10, 60, 50, "日本"), (2, 60, 60, 20, "語"), (2, 90, 60, 60, " (end)"))
+        self.open = ["ipc", "open", "100,50 400x100", str(self.picture)]
+        self.read = ["ipc", "words", str(self.picture), str(self.table)]
+
+    def words(self, name, *words):
+        """What the script writes, from the line, place and width in pixels of each word."""
+        table = self.tmp / name
+        table.write_text("".join(f"{line}\t{x / 400}\t{y / 100}\t{width / 400}\t0.2\t{word}\n" for line, x, y, width, word in words))
+        return table
+
+    def use(self, *steps):
+        """What is on the screen after each step, None for nothing."""
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml/TextTest.qml", target / "shell.qml")
+        # Its window is not in reach from outside.
+        overlay = target / "modules/TextSelection.qml"
+        self.assertIn("\n    Loader {\n", overlay.read_text())
+        overlay.write_text(overlay.read_text().replace("\n    Loader {\n", "\n    property alias window: loader.item\n\n    Loader {\n        id: loader\n\n", 1))
+        output = self.launch(target / "shell.qml", TEST_STEPS=json.dumps(steps), **self.wayland)
+        self.assertNotRegex(output, r"(Type|Range|Reference)Error")
+        return [None if state == "closed" else json.loads(state) for state in re.findall(r"TEXT (.*)$", output, re.M)]
+
+    def copied(self):
+        path = self.tmp / "copied"
+        self.assertTrue(path.exists(), "nothing was copied")
+        text = path.read_text()
+        path.unlink()
+        return text
+
+    def test_over_the_place_it_came_from(self):
+        reading, read, left, both = self.use(
+            self.open, self.read, ["ipc", "open", "-1180,50 400x100", str(self.picture)], ["ipc", "open", "-200,50 400x100", str(self.picture)],
+        )
+        self.assertEqual((reading["screen"], reading["place"], reading["loaded"], reading["said"]), ("HEADLESS-1", [100, 50, 400, 100], True, "Reading…"))
+        self.assertEqual((read["said"], read["selected"], read["marked"]), ("2 lines · 22 characters", "", []))
+        self.assertEqual((left["screen"], left["place"], left["said"]), ("HEADLESS-2", [100, 50, 400, 100], "Reading…"))
+        # Half on each one, so it goes in the middle.
+        self.assertEqual(both["place"], [440, 310, 400, 100])
+
+    def test_drag_and_copy(self):
+        _, _, dragged, back, outside, copied = self.use(
+            self.open, self.read, ["drag", 65, 20, 70, 65], ["drag", 100, 65, 320, 15], ["drag", -20, -20, 420, 15], ["press", "Copy"],
+        )
+        self.assertEqual((dragged["selected"], dragged["said"]), ("words far\n\n日本語", "2 lines · 12 characters selected"))
+        # In one piece from the first word to the last one of each line.
+        self.assertEqual(dragged["marked"], ["58,8,294,26", "8,58,74,24"])
+        self.assertEqual(back["selected"], "far\n\n日本語 (end)")
+        self.assertEqual(outside["selected"], "Two words far")
+        self.assertIsNone(copied)
+        self.assertEqual(self.copied(), "--copy\nTwo words far\n")
+
+    def test_clicks(self):
+        states = self.use(
+            self.open, self.read, ["click", 90, 20, 1], ["click", 200, 80, 1], ["click", 90, 20, 2], ["wait"], ["click", 90, 20, 3], ["wait"], ["click", -30, 20, 1],
+        )
+        # On a word, away from all of them, twice, three times and outside.
+        self.assertEqual([state and state["selected"] for state in states[2:]], ["words", "", "words", "words", "Two words far", "Two words far", None])
+        self.assertFalse((self.tmp / "copied").exists())
+
+    def test_keyboard(self):
+        control, a, c, enter, esc = 0x04000000, 0x41, 0x43, 0x01000004, 0x01000000
+        everything = "--copy\nTwo words far\n\n日本語 (end)\n"
+        states = self.use(self.open, self.read, ["key", a, control], ["key", c, control])
+        self.assertEqual([state and state["said"] for state in states[2:]], ["2 lines · 22 characters selected", None])
+        self.assertEqual(self.copied(), everything)
+        # With nothing selected Enter takes all of it, and Esc nothing.
+        self.assertIsNone(self.use(self.open, self.read, ["key", enter])[-1])
+        self.assertEqual(self.copied(), everything)
+        self.assertIsNone(self.use(self.open, ["key", esc])[-1])
+        self.assertFalse((self.tmp / "copied").exists())
+
+    def test_one_after_the_other(self):
+        table = self.words("second", *((line, x * 20, line * 3, 15, f" w{line}.{x}") for line in range(30) for x in range(20)))
+        states = self.use(self.open, self.read, ["ipc", "open", "100,50 400x100", str(self.other)], self.read, ["ipc", "words", str(self.other), str(table)], ["ipc", "words", str(self.other), ""])
+        # The words of the first one come late and are not the ones of the second.
+        self.assertEqual([state and state["said"] for state in states[1:]], ["2 lines · 22 characters", "Reading…", "Reading…", f"30 lines · {len(''.join(f' w{line}.{x}' for line in range(30) for x in range(20))) - 30} characters", None])
+
+    def test_a_picture_bigger_than_the_screen(self):
+        self.picture.write_bytes(b"P6 2560 1440 255\n" + bytes(2560 * 1440 * 3))
+        x, y, width, height = self.use(["ipc", "open", "", str(self.picture)])[0]["place"]
+        self.assertAlmostEqual(width / height, 2560 / 1440, 2)
+        self.assertGreater(min(x, y), 50)
 
 
 class TextLanguages(Qml):

@@ -154,11 +154,6 @@ Scope {
     IpcHandler {
         target: "screenshot"
 
-        // Asked by hypr/hyprland/scripts/screenshot_text.sh.
-        function languages(): string {
-            return Settings.ocrLanguages.join("+");
-        }
-
         function preview(path: string): void {
             scope.showPath(path);
         }
