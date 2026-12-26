@@ -55,6 +55,10 @@ ShellRoot {
     Overview {
     }
 
+    // The icons Alt+Tab shows.
+    WindowSwitcher {
+    }
+
     // One window for every output, opened on whichever had focus.
     SettingsWindow {
     }

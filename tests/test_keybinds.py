@@ -83,5 +83,35 @@ echo "fake,backlight,$level,$level%,100"
         # screenshot.sh has no +x in git; install.sh marks it, and tests/e2e.sh checks that.
 
 
+class Switcher(Sandbox):
+    """Alt+Tab. In every list the first window is the one in use."""
+
+    def hold(self, keys, windows="a1@M1 b1@M2 a2@M1 a3@M1", monitor="M1"):
+        out = self.run_ok(["lua", str(REPO / "tests/switcher.lua"), str(HYPR / "keybinds.lua"), monitor, windows, keys])
+        return [line.replace("focus address:0x", "focus ").replace("event qsbar-switcher", "draw").replace("0x", "") for line in out.splitlines()]
+
+    def test_a_quick_press_goes_to_the_last_one_and_draws_nothing(self):
+        self.assertEqual(self.hold("tab release wait"), ["focus a2"])
+
+    def test_only_the_windows_of_the_monitor_in_use(self):
+        self.assertEqual(self.hold("tab wait tab tab release"), ["draw 1 a1 a2 a3", "draw 2 a1 a2 a3", "draw 0 a1 a2 a3", "draw", "focus a1"])
+        # Nothing is in use on this monitor, so the first press goes to the most recent one.
+        self.assertEqual(self.hold("tab release", "a1@M1 b1@M2 b2@M2", "M2"), ["focus b1"])
+
+    def test_shift_goes_back(self):
+        self.assertEqual(self.hold("back release"), ["focus a3"])
+        self.assertEqual(self.hold("tab tab back release"), ["focus a2"])
+
+    def test_scratchpad_out_of_sight_is_left_out(self):
+        self.assertEqual(self.hold("tab release", "a1@M1 ~s1@M1 a2@M1"), ["focus a2"])
+
+    def test_alt_alone_and_an_empty_monitor_do_nothing(self):
+        self.assertEqual(self.hold("release"), [])
+        self.assertEqual(self.hold("tab wait release", "a1@M1", "M2"), [])
+
+    def test_each_time_starts_over(self):
+        self.assertEqual(self.hold("tab tab release tab release"), ["focus a3", "focus a2"])
+
+
 if __name__ == "__main__":
     unittest.main()

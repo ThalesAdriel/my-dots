@@ -20,4 +20,5 @@ hl = {
 	end,
 }
 
+package.path = arg[1]:gsub("hyprland/keybinds%.lua$", "?.lua")
 dofile(arg[1])

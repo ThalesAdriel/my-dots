@@ -238,6 +238,10 @@ Column {
             return { action: "Previous media track", category: "Media & Audio" };
 
         // Window Management
+        if (/^switcher\.step\(\s*-/.test(expr))
+            return { action: "Previous window on this monitor", category: "Window Management" };
+        if (/^switcher\.step\(/.test(expr))
+            return { action: "Next window on this monitor", category: "Window Management" };
         if (/^hl\.dsp\.window\.close\(\)$/.test(expr))
             return { action: "Close active window", category: "Window Management" };
         if (/hyprctl kill/.test(expr))

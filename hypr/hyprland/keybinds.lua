@@ -1,3 +1,4 @@
+local switcher = require("hyprland.switcher")
 local home = os.getenv("HOME")
 local scripts = home .. "/.config/hypr/hyprland/scripts"
 local qsbar = "qs ipc -p " .. home .. "/.config/qsbar/shell.qml call"
@@ -66,6 +67,8 @@ hl.bind(super("A"), menu("audio_output_switch.sh"))
 hl.bind(super("SHIFT + A"), run("hyprpicker --autocopy"))
 hl.bind(super("TAB"), run(qsbar .. " overview toggle"))
 hl.bind(super("I"), run(qsbar .. " settings toggle"))
+hl.bind("ALT + TAB", switcher.step(1), repeating)
+hl.bind("ALT + SHIFT + TAB", switcher.step(-1), repeating)
 
 hl.bind(super("SHIFT + S"), shot("region"))
 hl.bind(super("SHIFT + E"), shot("region-edit"))
