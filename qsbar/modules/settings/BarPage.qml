@@ -259,11 +259,19 @@ Column {
                 onPicked: value => Settings.plankMonitor = value
             }
 
-            ToggleRow {
-                label: "Auto-hide dock"
+            ChoiceRow {
+                label: "Windows and the dock"
                 applies: Settings.plankEnabled
-                checked: Settings.plankAutoHide
-                onToggled: Settings.plankAutoHide = !Settings.plankAutoHide
+                options: [
+                    { value: "reserve", label: "Reserve space" },
+                    { value: "over", label: "Over the windows" },
+                    { value: "hide", label: "Auto-hide" }
+                ]
+                current: Settings.plankAutoHide ? "hide" : (Settings.plankOverWindows ? "over" : "reserve")
+                onPicked: value => {
+                    Settings.plankAutoHide = value === "hide";
+                    Settings.plankOverWindows = value === "over";
+                }
             }
 
             SliderRow {

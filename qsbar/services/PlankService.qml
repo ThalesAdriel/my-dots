@@ -13,6 +13,7 @@ Singleton {
     // Safe fallbacks if Settings does not yet define Plank properties.
     readonly property bool enabled: Settings.plankEnabled !== undefined ? Boolean(Settings.plankEnabled) : false
     readonly property bool autoHide: Settings.plankAutoHide !== undefined ? Boolean(Settings.plankAutoHide) : false
+    readonly property bool reservesSpace: !root.autoHide && !Settings.plankOverWindows
     readonly property int iconSize: Settings.plankIconSize !== undefined ? Math.max(28, Math.min(72, Math.round(Number(Settings.plankIconSize) || 44))) : 44
     readonly property string position: {
         const raw = Settings.plankPosition !== undefined ? String(Settings.plankPosition).toLowerCase() : "bottom";

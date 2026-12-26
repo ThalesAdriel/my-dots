@@ -305,7 +305,7 @@ Scope {
                 right: dockWindow.dockPos === "right"
             }
 
-            exclusiveZone: dockWindow.plankEnabled && !dockWindow.autoHide ? (dockWindow.dockThickness + dockWindow.edgeMargin) : 0
+            exclusiveZone: dockWindow.plankEnabled && PlankService.reservesSpace ? (dockWindow.dockThickness + dockWindow.edgeMargin) : 0
             implicitWidth: dockWindow.isVertical ? (dockWindow.dockThickness + dockWindow.edgeMargin + dockWindow.liftHeadroom + dockWindow.tooltipHeadroom) : Math.max(dockPill.width + 80, 240)
             implicitHeight: dockWindow.isVertical ? Math.max(dockPill.height + 80, 240) : (dockWindow.dockThickness + dockWindow.edgeMargin + dockWindow.liftHeadroom + dockWindow.tooltipHeadroom)
             color: "transparent"

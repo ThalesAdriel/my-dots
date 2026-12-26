@@ -209,7 +209,7 @@ class Monitors(Wayland):
         self.settings.parent.mkdir(parents=True)
 
     def pick(self, **settings):
-        defaults = {"barMonitor": "", "plankMonitor": ""}
+        defaults = {"barMonitor": "", "plankMonitor": "", "plankOverWindows": False}
         self.settings.write_text(json.dumps({"plankEnabled": True, **defaults, **settings}))
 
     def open(self, **settings):
@@ -253,6 +253,12 @@ class Monitors(Wayland):
         self.sway("output", "HEADLESS-1", "unplug")
         self.sway("output", "HEADLESS-3", "unplug")
         self.assertTaken({"2": (self.bar, self.plank)})
+
+    def test_plank_over_the_windows(self):
+        self.open(plankOverWindows=True)
+        self.assertTaken({"1": (self.bar, 0), "2": (self.bar, 0)})
+        self.pick()
+        self.assertTaken({"1": (self.bar, self.plank), "2": (self.bar, self.plank)})
 
 
 class WallpaperFolder(Qml):

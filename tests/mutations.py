@@ -54,6 +54,7 @@ MUTATIONS = [
     ("bar on every monitor", "qsbar/shell.qml", "model: Monitors.bar", "model: Quickshell.screens", "test_qml.Monitors.test_each_on_the_monitor_i_picked"),
     ("Plank on every monitor", "qsbar/modules/Plank.qml", "Monitors.plank : []", "Quickshell.screens : []", "test_qml.Monitors.test_each_on_the_monitor_i_picked"),
     ("nothing left when the monitor is unplugged", "qsbar/services/Monitors.qml", "picked.length > 0 ? picked : connected.slice(0, 1)", "picked", "test_qml.Monitors.test_an_unplugged_monitor_comes_back"),
+    ("Plank over the windows takes their space", "qsbar/services/PlankService.qml", "!root.autoHide && !Settings.plankOverWindows", "!root.autoHide", "test_qml.Monitors.test_plank_over_the_windows"),
     ("right click opens no page", "qsbar/modules/SettingsWindow.qml", "            scope.showPage(page);\n            UiState.settingsOpen = true;\n", "", "test_qml.RightClick.test_bluetooth"),
     ("cable opens the Wi-Fi page", "qsbar/modules/NetworkIndicator.qml", "Network.wifiDevice !== null && !Network.wired", "true", "test_qml.RightClick.test_network"),
     ("missing wallpaper folder looks empty", "qsbar/services/Wallpaper.qml", 'echo "e does not exist"; ', "", "test_qml.WallpaperFolder.test_missing_folder_is_not_an_empty_one"),
