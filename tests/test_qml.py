@@ -415,6 +415,39 @@ class RightClick(Wayland):
         self.assertEqual(self.click("network", f"[{cable}]"), ("true Network settings", "true network"))
 
 
+class GtkTheme(Qml):
+    """GTK 3 apps do not know the color scheme, so light and dark have to change their theme too."""
+
+    def pick(self, scheme, theme, installed=("adw-gtk3", "adw-gtk3-dark", "WhiteSur-Dark-red", "WhiteSur-Light-red", "Nordic")):
+        shutil.rmtree(self.home / ".local", ignore_errors=True)
+        for name in installed:
+            (self.home / f".local/share/themes/{name}/gtk-3.0").mkdir(parents=True, exist_ok=True)
+        path = self.write("hypr/hyprland/theme.lua", f'return {{\n\tgtk_theme = "{theme}",\n\taccent_from_bar = 0,\n}}\n')
+        for command in ("gsettings", "flatpak", "xsettingsd"):
+            self.stub(command, f'echo "$*" >> "{self.tmp}/{command}.log"\n')
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml/ThemeTest.qml", target / "shell.qml")
+        # Only the themes made here, not the ones of this computer.
+        self.launch(target / "shell.qml", TEST_SCHEME=scheme, QT_QPA_PLATFORM="offscreen", XDG_DATA_DIRS=str(self.tmp / "nothing"))
+        saved = path.read_text()
+        self.assertIn(f'color_scheme = "{scheme}"', saved)
+        return re.search(r'gtk_theme = "(.*)"', saved).group(1)
+
+    def test_follows_light_and_dark(self):
+        self.assertEqual(self.pick("prefer-dark", "adw-gtk3"), "adw-gtk3-dark")
+        self.assertIn("gtk-theme adw-gtk3-dark", (self.tmp / "gsettings.log").read_text())
+        self.assertEqual(self.pick("prefer-light", "adw-gtk3-dark"), "adw-gtk3")
+        self.assertEqual(self.pick("default", "WhiteSur-Dark-red"), "WhiteSur-Light-red")
+
+    def test_adwaita_has_a_dark_version(self):
+        self.assertEqual(self.pick("prefer-dark", "Adwaita"), "adw-gtk3-dark")
+
+    def test_a_theme_without_the_other_version_stays(self):
+        self.assertEqual(self.pick("prefer-dark", "Nordic"), "Nordic")
+        self.assertEqual(self.pick("prefer-dark", "adw-gtk3", installed=("adw-gtk3",)), "adw-gtk3")
+
+
 class IconSpacing(Wayland):
     def gaps(self, size, padding):
         """The black between the drawn edges of each icon and the next one, in pixels."""

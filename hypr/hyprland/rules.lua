@@ -45,6 +45,13 @@ hl.window_rule({
 	float = true,
 })
 
+-- Only the password dialog, the main window is all lowercase.
+hl.window_rule({
+	match = { class = "^(rustdesk)$", initial_title = "^(RustDesk)$" },
+	float = true,
+	center = true,
+})
+
 hl.window_rule({
 	match = { class = "^(xdg-desktop-portal-gtk)$" },
 	float = true,

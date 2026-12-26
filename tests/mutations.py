@@ -58,6 +58,8 @@ MUTATIONS = [
     ("Plank over the windows takes their space", "qsbar/services/PlankService.qml", "!root.autoHide && !Settings.plankOverWindows", "!root.autoHide", "test_qml.Monitors.test_plank_over_the_windows"),
     ("right click opens no page", "qsbar/modules/SettingsWindow.qml", "            scope.showPage(page);\n            UiState.settingsOpen = true;\n", "", "test_qml.RightClick.test_bluetooth"),
     ("cable opens the Wi-Fi page", "qsbar/modules/NetworkIndicator.qml", "Network.wifiDevice !== null && !Network.wired", "true", "test_qml.RightClick.test_network"),
+    ("dark leaves GTK 3 light", "qsbar/services/SystemTheme.qml", '            root.set("gtk_theme", gtkTheme);\n', "            {}\n", "test_qml.GtkTheme.test_follows_light_and_dark"),
+    ("Adwaita stays light", "qsbar/services/SystemTheme.qml", '? "adw-gtk3" : plain', '? "Adwaita" : plain', "test_qml.GtkTheme.test_adwaita_has_a_dark_version"),
     ("Alt+Tab on every monitor", "hypr/hyprland/switcher.lua", "monitor = monitor.name", "monitor = \"M1\"", "test_keybinds.Switcher.test_only_the_windows_of_the_monitor_in_use"),
     ("Alt+Tab goes nowhere", "hypr/hyprland/switcher.lua", "windows[1].active and 1", "windows[1].active and 0", "test_keybinds.Switcher.test_a_quick_press_goes_to_the_last_one_and_draws_nothing"),
     ("a quick Alt+Tab is drawn late", "hypr/hyprland/switcher.lua", "\ttimer:set_enabled(false)\n", "", "test_keybinds.Switcher.test_a_quick_press_goes_to_the_last_one_and_draws_nothing"),

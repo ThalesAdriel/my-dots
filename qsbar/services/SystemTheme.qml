@@ -124,6 +124,15 @@ Singleton {
         return best;
     }
 
+    // The light or dark twin of the GTK theme, as in "adw-gtk3" and "adw-gtk3-dark", or "" when it has none.
+    function gtkThemeFor(scheme: string): string {
+        const plain = name => name.replace(/-(dark|light)(?=-|$)/i, "");
+        // Adwaita comes inside GTK 3, and adw-gtk3 is the same look with a dark version.
+        const family = /^(Adwaita)?$/.test(plain(root.gtkTheme)) ? "adw-gtk3" : plain(root.gtkTheme);
+        const twins = root.gtkThemes.filter(name => plain(name) === family && /-dark(-|$)/i.test(name) === (scheme === "prefer-dark"));
+        return twins.indexOf(root.gtkTheme) !== -1 ? root.gtkTheme : twins[0] || "";
+    }
+
     // Only once theme.lua has been read, which calls this itself.
     function followAccent(): void {
         if (!root.loaded || !root.accentFromBar)
@@ -188,6 +197,11 @@ Singleton {
     function set(key: string, value: var): void {
         if (typeof value === "string" && !root.usableName(value))
             return;
+
+        // GTK 3 apps ignore the color scheme, so the style picks their theme as well.
+        const gtkTheme = key === "color_scheme" ? root.gtkThemeFor(value) : "";
+        if (gtkTheme !== "" && gtkTheme !== root.gtkTheme)
+            root.set("gtk_theme", gtkTheme);
 
         const next = Object.assign({}, root.values);
         next[key] = value;
