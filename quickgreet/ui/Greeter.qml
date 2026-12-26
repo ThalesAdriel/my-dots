@@ -56,7 +56,14 @@ Scope {
             Loader {
                 anchors.fill: parent
                 active: Config.animation !== "none"
-                sourceComponent: AsciiLayer {}
+                sourceComponent: AsciiLayer {
+                    animation: Config.animation
+                    speed: Config.animationSpeed
+                    palette: Config.ramp
+                    fontFamily: Config.monoFamily
+                    cellSize: Config.cellSize
+                    opacity: Config.animationOpacity
+                }
             }
 
             Loader {

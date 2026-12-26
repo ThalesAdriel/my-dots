@@ -9,6 +9,9 @@ Singleton {
 
     property string query: ""
     readonly property bool searching: root.query.trim() !== ""
+    // What a PinnedHeader covers at the top of the page.
+    property real pinnedHeight: 0
+
     readonly property string needle: root.query.trim().toLowerCase()
 
     // One palette for the bar and the panels, so a colour picked for one is there to pick for the other.

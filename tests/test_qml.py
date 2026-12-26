@@ -387,6 +387,125 @@ class TrayDrag(Wayland):
         self.assertEqual(self.drag("Slack>out0", items=apps), "Slack|Discord")
 
 
+class ScreenPreviews(Wayland):
+    """The small lock and login screens in Settings."""
+
+    def setUp(self):
+        super().setUp()
+        self.lock = self.config / "quicklock/quicklock.json"
+        self.greet = self.tmp / "greet/quickgreet.json"
+        for shell in ("quicklock", "quickgreet", "qsbar"):
+            shutil.copytree(REPO / shell, self.config / shell, dirs_exist_ok=True)
+        self.greet.parent.mkdir()
+        shutil.copy(REPO / "quickgreet/quickgreet.json", self.greet)
+        self.stub("systemd-inhibit", "exec cat\n")
+        self.wayland |= {"QUICKGREET_DIR": str(self.greet.parent), "USER": "tester"}
+
+    def write(self, file, **values):
+        file.write_text(json.dumps(json.loads(file.read_text()) | values))
+
+    def drawn(self, shell, screen):
+        target = self.config / shell / "shell.qml"
+        test = (REPO / "tests/qml/ScreenTest.qml").read_text().replace("LockPreview {", screen + " {")
+        if shell != "qsbar":
+            test = test.replace('import "root:/modules/settings"', "import qs.ui")
+        target.write_text(test)
+        output = self.launch(target, **self.wayland)
+        self.assertNotIn("TypeError", output)
+        # What each thing looks like, and its x, y, width and height.
+        return sorted((look, [float(value) for value in place.split()]) for place, look in re.findall(r"DRAWN ((?:\S+ ){4})(.*)", output))
+
+    def assertSame(self, shell, preview):
+        # Again if the clock moved in between. The preview goes first, since qsbar tells the greeter its accent colour.
+        for _ in range(2):
+            minute = time.strftime("%M")
+            copy = self.drawn("qsbar", preview)
+            real = self.drawn(shell, "Surface")
+            if time.strftime("%M") == minute:
+                break
+        self.assertGreater(len(real), 5)
+        self.assertEqual([look for look, _ in real], [look for look, _ in copy])
+        for (look, place), (_, copied) in zip(real, copy):
+            for value, expected in zip(copied, place):
+                self.assertAlmostEqual(value, expected, delta=1, msg=f"{look} is at {copied} and not at {place}")
+
+    def use(self, page, steps):
+        target = self.config / "qsbar/shell.qml"
+        shutil.copy(REPO / "tests/qml/PreviewTest.qml", target)
+        output = self.launch(target, TEST_PAGE=f"root:/modules/settings/{page}.qml", TEST_STEPS=steps, **self.wayland)
+        self.assertNotIn("TypeError", output)
+        self.tab = re.search(r"TAB (\w+)", output).group(1)
+        return json.loads((self.lock if page == "LockPage" else self.greet).read_text())
+
+    def test_lock_is_the_real_one(self):
+        # Without seconds, which would change between the two.
+        for values in (
+            {},
+            {"clockSize": 120, "clockX": -300, "clockOffset": 100, "fieldX": 200, "fieldOffset": -90, "userX": -9000, "userOffset": 9000,
+             "rounding": -1, "caffeine": False, "dateFormat": "dd.MM"},
+        ):
+            with self.subTest(values=values):
+                self.write(self.lock, **values)
+                self.assertSame("quicklock", "LockPreview")
+
+    def test_greeter_is_the_real_one(self):
+        # Outside greetd it adds a line about being a preview, and nobody has logged in before.
+        for file, code, instead in (("config/Config.qml", "!Greetd.available", "false"), ("services/Auth.qml", "Sessions.lastUser", '"tester"')):
+            path = self.config / "quickgreet" / file
+            self.assertEqual(path.read_text().count(code), 1)
+            path.write_text(path.read_text().replace(code, instead))
+        for values in (
+            {},
+            {"cardPosition": "left", "theme": "nord", "border": "double", "scale": 0.8, "rounding": 12, "clockSize": 90, "cardOpacity": 0.3},
+            {"cardPosition": "right", "theme": "tokyo-night", "border": "none", "showAvatar": False, "showPowerButtons": False,
+             "showSessionMenu": False, "clockUse12Hour": True},
+        ):
+            with self.subTest(values=values):
+                self.write(self.greet, **values)
+                self.assertSame("quickgreet", "GreeterPreview")
+
+    def test_themes_are_the_real_ones(self):
+        def themes(file, name):
+            block = re.search(name + r": \(\{(.*?)\n        \}\)", (REPO / file).read_text(), re.S).group(1)
+            return {theme: dict(re.findall(r'(\w+): "(#\w+)"', colours)) for theme, colours in re.findall(r'"?([\w-]+)"?: \{(.*?)\}', block, re.S)}
+
+        real = themes("quickgreet/config/Config.qml", "themes")
+        copied = themes("qsbar/services/GreetConfig.qml", "palettes")
+        self.assertEqual(len(copied), 7)
+        self.assertEqual(copied, {theme: {key: colours[key] for key in colours if key not in ("warning", "danger")} for theme, colours in real.items()})
+
+    def test_drag_on_the_lock_screen(self):
+        saved = self.use("LockPage", "clock>200,-20 password>-150,60 user>0,-100")
+        self.assertAlmostEqual(saved["clockX"], 200, delta=3)
+        self.assertAlmostEqual(saved["clockOffset"], 320, delta=3)
+        self.assertAlmostEqual(saved["fieldX"], -150, delta=3)
+        self.assertAlmostEqual(saved["fieldOffset"], -40, delta=3)
+        self.assertEqual(saved["userX"], 0)
+        self.assertAlmostEqual(saved["userOffset"], 150, delta=3)
+        self.assertEqual(self.tab, "user")
+
+    def test_a_click_only_opens_the_settings(self):
+        saved = self.use("LockPage", "password clock")
+        self.assertEqual((saved["clockX"], saved["clockOffset"], saved["fieldX"], saved["fieldOffset"]), (0, 300, 0, 20))
+        self.assertEqual(self.tab, "clock")
+
+    def test_nothing_leaves_the_screen(self):
+        saved = self.use("LockPage", "password>-5000,0 clock>4,0")
+        self.assertEqual(saved["fieldX"], -(1280 - 254) // 2)
+        self.assertEqual(saved["clockX"], 0)
+
+    def test_the_corner_and_the_keys(self):
+        saved = self.use("LockPage", "clock clock*120,80 password+Left password+Up")
+        self.assertGreater(saved["clockSize"], 100)
+        self.assertEqual((saved["clockX"], saved["fieldX"], saved["fieldOffset"]), (0, -1, 21))
+
+    def test_drag_the_login_card(self):
+        self.assertEqual(self.use("GreeterPage", "card>400,0")["cardPosition"], "right")
+        self.assertEqual(self.use("GreeterPage", "clock>-800,0")["cardPosition"], "left")
+        self.assertEqual(self.use("GreeterPage", "card+Right")["cardPosition"], "center")
+        self.assertLess(self.use("GreeterPage", "card card*-60,-40")["scale"], 0.9)
+
+
 class EveryFileLoads(Wayland):
     def check(self, shell):
         root = REPO / shell

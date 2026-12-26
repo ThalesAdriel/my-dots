@@ -7,6 +7,10 @@ import "root:/components"
 import "root:/services"
 
 Column {
+    id: page
+
+    property string tab: "background"
+
     spacing: 18
 
     Component.onCompleted: {
@@ -35,17 +39,47 @@ Column {
         text: GreetConfig.lastError
     }
 
-    Group {
-        title: "Test"
+    PinnedHeader {
+        GreeterPreview {
+            current: page.tab
+            onPicked: part => page.tab = part
+        }
 
-        ButtonRow {
-            label: "Test the login screen"
-            onTriggered: GreetConfig.test()
+        SubTabs {
+            tabs: [
+                {
+                    value: "background",
+                    label: "Background"
+                },
+                {
+                    value: "animation",
+                    label: "Animation"
+                },
+                {
+                    value: "card",
+                    label: "Card"
+                },
+                {
+                    value: "avatar",
+                    label: "Avatar"
+                },
+                {
+                    value: "clock",
+                    label: "Clock"
+                },
+                {
+                    value: "corner",
+                    label: "Corner"
+                }
+            ]
+            current: page.tab
+            onPicked: value => page.tab = value
         }
     }
 
     Group {
         title: "Background"
+        shown: page.tab === "background"
 
         ChoiceRow {
             label: "Background"
@@ -123,6 +157,7 @@ Column {
 
     Group {
         title: "Animation layer"
+        shown: page.tab === "animation"
 
         PickerRow {
             label: "ASCII animation"
@@ -156,6 +191,13 @@ Column {
 
     Group {
         title: "Card & layout"
+        shown: page.tab === "card"
+
+        PanelMessage {
+            width: parent.width
+            visible: !SettingsContext.searching
+            text: "Drag the card on the preview to the left, the middle or the right, and pull its corner to scale it."
+        }
 
         ChoiceRow {
             label: "Position"
@@ -224,6 +266,7 @@ Column {
 
     Group {
         title: "Avatar"
+        shown: page.tab === "avatar"
 
         ToggleRow {
             label: "Show avatar"
@@ -244,6 +287,7 @@ Column {
 
     Group {
         title: "Clock"
+        shown: page.tab === "clock"
 
         ToggleRow {
             label: "Show clock and date"
@@ -278,6 +322,7 @@ Column {
 
     Group {
         title: "Display and status"
+        shown: page.tab === "corner"
 
         ToggleRow {
             label: "Show battery indicator"
@@ -301,6 +346,15 @@ Column {
             label: "Follow pointer across monitors"
             checked: GreetConfig.followPointer
             onToggled: GreetConfig.followPointer = !GreetConfig.followPointer
+        }
+    }
+
+    Group {
+        title: "Test"
+
+        ButtonRow {
+            label: "Test the login screen"
+            onTriggered: GreetConfig.test()
         }
     }
 
