@@ -66,44 +66,63 @@ Item {
             anchors.topMargin: Config.statusMarginY - caffeine.pad
         }
 
-        TextLabel {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -Config.clockOffset
+        // Placed by the middle of the time, which the date hangs from.
+        Item {
+            id: clock
 
-            text: Clock.time
-            font.family: Config.fontFamilyClock
-            font.weight: Font.DemiBold
-            font.pixelSize: Config.clockSize
-        }
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: Config.inside(Config.clockX, clock.width, parent.width)
+            anchors.verticalCenterOffset: Config.inside((clock.height - time.height) / 2 - Config.clockOffset, clock.height, parent.height)
+            width: Math.max(time.width, date.width)
+            height: date.y + date.height
 
-        TextLabel {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -Config.dateOffset
+            TextLabel {
+                id: time
 
-            text: Clock.date
-            font.family: Config.fontFamilyClock
-            font.weight: Font.DemiBold
-            font.pixelSize: Config.dateSize
+                anchors.horizontalCenter: parent.horizontalCenter
+
+                text: Clock.time
+                font.family: Config.fontFamilyClock
+                font.weight: Font.DemiBold
+                font.pixelSize: Config.clockSize
+            }
+
+            TextLabel {
+                id: date
+
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round((time.height - date.height) / 2) + Config.dateGap
+
+                text: Clock.date
+                font.family: Config.fontFamilyClock
+                font.weight: Font.DemiBold
+                font.pixelSize: Config.dateSize
+            }
         }
 
         Avatar {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -Config.avatarOffset
+            id: avatar
+
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: Config.inside(Config.avatarX, avatar.width, parent.width)
+            anchors.verticalCenterOffset: Config.inside(-Config.avatarOffset, avatar.height, parent.height)
         }
 
         InputField {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -Config.fieldOffset
+            id: field
+
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: Config.inside(Config.fieldX, field.width, parent.width)
+            anchors.verticalCenterOffset: Config.inside(-Config.fieldOffset, field.height, parent.height)
         }
 
         UserTag {
+            id: user
+
             anchors.horizontalCenter: parent.horizontalCenter
+            anchors.horizontalCenterOffset: Config.inside(Config.userX, user.width, parent.width)
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Config.userOffset
+            anchors.bottomMargin: Math.max(0, Math.min(Config.userOffset, parent.height - user.height))
         }
     }
 }

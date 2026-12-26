@@ -20,8 +20,16 @@ Singleton {
     property alias blur: adapter.blur
     property alias contrast: adapter.contrast
     property alias vibrancy: adapter.vibrancy
+    property alias clockSize: adapter.clockSize
+    property alias clockX: adapter.clockX
+    property alias clockOffset: adapter.clockOffset
     property alias avatarSize: adapter.avatarSize
+    property alias avatarX: adapter.avatarX
     property alias avatarOffset: adapter.avatarOffset
+    property alias fieldX: adapter.fieldX
+    property alias fieldOffset: adapter.fieldOffset
+    property alias userX: adapter.userX
+    property alias userOffset: adapter.userOffset
     property alias rounding: adapter.rounding
     property alias dotRounding: adapter.dotRounding
     property alias avatarRounding: adapter.avatarRounding
@@ -56,14 +64,27 @@ Singleton {
         adapter.blur = 56;
         adapter.contrast = -0.11;
         adapter.vibrancy = 0.17;
+        adapter.clockSize = 65;
         adapter.avatarSize = 82;
-        adapter.avatarOffset = 130;
         adapter.rounding = 0;
         adapter.dotRounding = 0;
         adapter.avatarRounding = 0;
         adapter.iconFont = "Font Awesome 7 Free";
         adapter.caffeineIcon = "";
         adapter.caffeine = true;
+        root.restorePlaces();
+    }
+
+    // Where everything on the lock screen was before it was dragged.
+    function restorePlaces(): void {
+        adapter.clockX = 0;
+        adapter.clockOffset = 300;
+        adapter.avatarX = 0;
+        adapter.avatarOffset = 130;
+        adapter.fieldX = 0;
+        adapter.fieldOffset = 20;
+        adapter.userX = 0;
+        adapter.userOffset = 50;
     }
 
     // A wrong service name here is a lock screen nothing can unlock.
@@ -118,8 +139,16 @@ exit 0`
             property int blur: 56
             property real contrast: -0.11
             property real vibrancy: 0.17
+            property int clockSize: 65
+            property int clockX: 0
+            property int clockOffset: 300
             property int avatarSize: 82
+            property int avatarX: 0
             property int avatarOffset: 130
+            property int fieldX: 0
+            property int fieldOffset: 20
+            property int userX: 0
+            property int userOffset: 50
             property int rounding: 0
             property int dotRounding: 0
             property int avatarRounding: 0

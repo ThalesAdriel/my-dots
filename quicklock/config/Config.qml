@@ -66,7 +66,7 @@ Singleton {
     readonly property string fontFamilySymbols: "Material Symbols Rounded"
     readonly property string fontFamilyIcons: settings.iconFont
 
-    readonly property int clockSize: 65
+    readonly property int clockSize: Math.max(24, Math.min(200, settings.clockSize))
     readonly property int dateSize: 17
     readonly property int userSize: 20
     readonly property int statusSize: 14
@@ -83,10 +83,16 @@ Singleton {
     // What the clock has to tick at.
     readonly property bool secondsVisible: root.showsSeconds(root.timeFormat) || root.showsSeconds(root.dateFormat)
 
-    readonly property int clockOffset: 300
-    readonly property int dateOffset: 240
-    readonly property int fieldOffset: 20
-    readonly property int userOffset: 50
+    // Right of the centre of the screen and up from it, the user from the bottom edge.
+    readonly property int clockX: settings.clockX
+    readonly property int clockOffset: settings.clockOffset
+    readonly property int dateGap: Math.round(root.clockSize * 12 / 13)
+    readonly property int avatarX: settings.avatarX
+    readonly property int avatarOffset: settings.avatarOffset
+    readonly property int fieldX: settings.fieldX
+    readonly property int fieldOffset: settings.fieldOffset
+    readonly property int userX: settings.userX
+    readonly property int userOffset: settings.userOffset
     readonly property int userGap: 14
     readonly property int statusMarginX: 30
     readonly property int statusMarginY: 30
@@ -108,6 +114,12 @@ Singleton {
         return Math.min(value, size / 2);
     }
 
+    // Placed on one screen and shown on all of them, so nothing ends up past the edge of a smaller one.
+    function inside(offset, size, room) {
+        const most = Math.max(0, (room - size) / 2);
+        return Math.round(Math.max(-most, Math.min(most, offset)));
+    }
+
     readonly property string placeholderText: "<i>Input Password...</i>"
     readonly property string failPrefix: "Authentication failed"
 
@@ -118,7 +130,6 @@ Singleton {
     readonly property int fadeDuration: 180
 
     readonly property int avatarSize: settings.avatarSize
-    readonly property int avatarOffset: settings.avatarOffset
     readonly property int avatarRing: 2
 
     readonly property real dim: settings.dim
@@ -149,6 +160,7 @@ Singleton {
 
         onFileChanged: file.reload()
 
+        // Mirrored in qsbar/services/LockConfig.qml, which writes this file; a key added here goes there too.
         adapter: JsonAdapter {
             id: settings
 
@@ -161,8 +173,16 @@ Singleton {
             property int blur: 56
             property real contrast: -0.11
             property real vibrancy: 0.17
+            property int clockSize: 65
+            property int clockX: 0
+            property int clockOffset: 300
             property int avatarSize: 82
+            property int avatarX: 0
             property int avatarOffset: 130
+            property int fieldX: 0
+            property int fieldOffset: 20
+            property int userX: 0
+            property int userOffset: 50
             property int rounding: 0
             property int dotRounding: 0
             property int avatarRounding: 0
