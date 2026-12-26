@@ -91,7 +91,7 @@ Column {
         FieldRow {
             label: "Folder"
             value: Settings.wallpaperFolder
-            placeholder: "~/Pictures/wallpapers"
+            placeholder: "~/.config/wallpapers"
             browse: "folder"
             onCommitted: text => Settings.wallpaperFolder = text.trim()
         }

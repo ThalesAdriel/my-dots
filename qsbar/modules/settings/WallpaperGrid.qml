@@ -202,6 +202,7 @@ Column {
     PanelMessage {
         width: parent.width
         visible: Wallpaper.images.length === 0
-        text: "No images in " + Wallpaper.folder + "."
+        warning: Wallpaper.folderProblem !== ""
+        text: Wallpaper.folderProblem !== "" ? Wallpaper.folderProblem : "No images in " + Wallpaper.folder + "."
     }
 }

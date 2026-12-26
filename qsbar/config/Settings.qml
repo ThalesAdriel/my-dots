@@ -346,7 +346,7 @@ Singleton {
             property string wallpaperTransition: "fade"
             property real wallpaperTransitionSeconds: 1.2
             property string wallpaperResize: "crop"
-            property string wallpaperFolder: "~/Pictures/wallpapers"
+            property string wallpaperFolder: "~/.config/wallpapers"
 
             property bool keepAwake: true
             property int idleLockMinutes: 5

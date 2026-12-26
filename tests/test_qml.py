@@ -184,6 +184,31 @@ class WallpaperFolder(Qml):
         self.assertNotIn("TypeError", output)
         return {key: re.search(rf"{key} (.*)$", output, re.M).group(1).strip() for key in ("IMAGES", "NOTE", "BROWSER", "SAVED")}
 
+    def picture(self, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "w.jpg").write_bytes(b"")
+        return str(folder / "w.jpg")
+
+    def test_missing_folder_is_not_an_empty_one(self):
+        (self.home / "Pictures").mkdir()
+        self.assertEqual(self.open("~/pictures")["NOTE"], f"{self.home}/pictures does not exist.")
+        self.assertEqual(self.open("~/Pictures")["NOTE"], f"No images in {self.home}/Pictures.")
+
+    def test_relative_folder(self):
+        self.assertIn("is not a full path", self.open("Pictures")["NOTE"])
+
+    def test_default_is_where_the_installer_puts_them(self):
+        shipped = REPO / "wallpapers"
+        self.assertTrue(shipped.is_dir())
+        picture = self.picture(self.config / shipped.name)
+        self.assertEqual(self.open()["IMAGES"], picture)
+
+    def test_home_can_be_written_in_any_way(self):
+        in_home, in_folder = self.picture(self.home), self.picture(self.home / "Pictures")
+        for text, expected in (("~", in_home), ("$HOME", in_home), ("${HOME}/Pictures", in_folder), ("$HOME/Pictures", in_folder), ("~/Pictures", in_folder)):
+            with self.subTest(text=text):
+                self.assertEqual(self.open(text)["IMAGES"], expected)
+
     def test_picker_opens_inside_settings_and_saves(self):
         (self.home / "Pictures").mkdir()
         self.stub("python3", f'touch "{self.tmp}/outside"\n')

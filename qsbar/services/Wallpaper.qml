@@ -9,8 +9,10 @@ import "root:/config"
 Singleton {
     id: root
 
-    readonly property string home: Quickshell.env("HOME") || "/home"
-    readonly property string folder: Settings.wallpaperFolder.startsWith("~/") ? root.home + Settings.wallpaperFolder.slice(1) : Settings.wallpaperFolder
+    readonly property string folder: Paths.expand(Settings.wallpaperFolder)
+
+    // Why the folder cannot be listed, empty while it can.
+    property string folderProblem: ""
 
     // Every image directly in the folder, as absolute paths.
     property var images: []
@@ -31,6 +33,8 @@ Singleton {
 
     // The listing of what is already in the cache, then the pictures with what their thumbnails are named after.
     readonly property string scanScript: `mkdir -p "$2" && find "$2" -maxdepth 1 -name "*.jpg" -printf "t %f\\n"
+if [ ! -d "$1" ]; then echo "e does not exist"; exit; fi
+if [ ! -r "$1" ] || [ ! -x "$1" ]; then echo "e cannot be opened"; exit; fi
 find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" -o -iname "*.gif" \\) -printf "i %T@ %s %p\\n"`
 
     function thumbnail(path: string): string {
@@ -134,11 +138,16 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
         return "file://" + path.split("/").map(encodeURIComponent).join("/");
     }
 
+    function refuseFolder(): void {
+        scanProcess.running = false;
+        root.images = [];
+        root.folderProblem = root.folder === "" ? "No folder set." : root.folder + " is not a full path. Start it with / or ~.";
+    }
+
     // Only an absolute folder reaches find.
     function scan(): void {
         if (!root.folder.startsWith("/")) {
-            scanProcess.running = false;
-            root.images = [];
+            root.refuseFolder();
             return;
         }
 
@@ -156,8 +165,7 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
     // Explicit user-triggered rescan that bypasses the cooldown.
     function rescan(): void {
         if (!root.folder.startsWith("/")) {
-            scanProcess.running = false;
-            root.images = [];
+            root.refuseFolder();
             return;
         }
         root.runScan();
@@ -255,9 +263,12 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
                 const images = [];
                 const names = {};
                 const rawOnDisk = {};
+                let problem = "";
                 for (const line of this.text.split("\n")) {
                     if (line.startsWith("t ")) {
                         rawOnDisk[line.slice(2)] = true;
+                    } else if (line.startsWith("e ")) {
+                        problem = scanProcess.folder + " " + line.slice(2) + ".";
                     } else if (line.startsWith("i ")) {
                         // "i <mtime> <size> <path>", and the path may have spaces of its own.
                         const path = line.split(" ").slice(3).join(" ");
@@ -278,6 +289,7 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
                 root.thumbsOnDisk = onDisk;
                 root.lastScanMs = Date.now();
                 root.lastScannedFolder = scanProcess.folder;
+                root.folderProblem = problem;
 
                 // Every page that shows a grid scans as it opens.
                 images.sort();
