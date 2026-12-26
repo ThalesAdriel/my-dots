@@ -24,7 +24,7 @@ Singleton {
     readonly property string angleDown: ""
     readonly property string lock: ""
     readonly property string restart: ""
-    readonly property string softRestart: ""
+    readonly property string softRestart: ""
     readonly property string power: ""
     readonly property string xmark: ""
     readonly property string check: ""

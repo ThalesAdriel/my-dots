@@ -52,6 +52,9 @@ BarPopup {
         property string tooltip: ""
         property bool engaged: false
 
+        // A dot in the middle of the glyph.
+        property bool dotted: false
+
         // The header carries the same buttons at the size the Clear button next to them is.
         property bool compact: false
 
@@ -79,6 +82,15 @@ BarPopup {
             fillBarHeight: false
             text: action.glyph
             font.pixelSize: action.compact ? Theme.fontSizeSmall : 17
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            visible: action.dotted
+            width: 5
+            height: 5
+            radius: width / 2
+            color: Theme.textPrimary
         }
 
         MouseArea {
@@ -509,7 +521,9 @@ BarPopup {
                 }
 
                 ActionButton {
+                    // Everything restarts around a kernel that stays on.
                     glyph: Glyphs.softRestart
+                    dotted: true
                     tooltip: "Soft reboot"
                     onTriggered: Quickshell.execDetached(["systemctl", "soft-reboot"])
                 }
