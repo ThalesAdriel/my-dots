@@ -8,6 +8,10 @@ BarButton {
 
     readonly property bool inhibiting: Settings.keepAwake
 
+    // The handle of the mug is lighter than the rest of it, so in the exact middle it looks too far from the next icon.
+    leftPadding: root.horizontalPadding + 1
+    rightPadding: root.horizontalPadding - 1
+
     onPrimaryClicked: Settings.keepAwake = !Settings.keepAwake
 
     overlayContent: Loader {
