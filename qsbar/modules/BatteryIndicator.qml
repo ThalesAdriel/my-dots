@@ -13,14 +13,15 @@ BarButton {
     readonly property bool charging: Battery.charging
     readonly property bool low: Battery.low
 
+    // Done charging, which the full battery already says on its own, charger or not.
+    readonly property bool full: root.percent >= 100 || (Battery.full && !Battery.chargeLimited)
+
     // The state, over the battery unless the percentage is already there.
     readonly property string powerGlyph: {
         if (!root.present)
             return Glyphs.xmark;
-        if (root.charging)
-            return Glyphs.bolt;
-        if (Battery.pluggedIn)
-            return Glyphs.plug;
+        if (Battery.pluggedIn && !root.full)
+            return root.charging ? Glyphs.bolt : Glyphs.plug;
         return root.saverMode ? Glyphs.plus : "";
     }
     readonly property bool glyphInside: root.powerGlyph !== "" && !root.showInsideNumber
@@ -53,7 +54,7 @@ BarButton {
     readonly property color accentTone: {
         if (!root.present)
             return Theme.textMuted;
-        if (root.charging)
+        if (root.charging && !root.full)
             return "#2ec27e";
         if (root.low)
             return "#ff3b30";

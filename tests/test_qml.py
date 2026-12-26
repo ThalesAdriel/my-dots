@@ -276,9 +276,11 @@ class BatteryIcon(Wayland):
     def battery(status, capacity=100):
         return {"type": "Battery", "status": status, "capacity": capacity}
 
-    def test_full_shows_the_charger(self):
-        self.assertEqual(self.icon(BAT0=self.battery("Full"), AC={"type": "Mains", "online": 1}), "plug inside")
-        self.assertEqual(self.icon(BAT0=self.battery("Full"), AC={"type": "Mains", "online": 0}), "none nowhere")
+    def test_full_is_only_the_battery(self):
+        for status in ("Full", "Charging", "Not charging"):
+            with self.subTest(status=status):
+                self.assertEqual(self.icon(BAT0=self.battery(status), AC={"type": "Mains", "online": 1}), "none nowhere")
+        self.assertEqual(self.icon("inside", BAT0=self.battery("Full"), AC={"type": "Mains", "online": 1}), "none nowhere")
 
     def test_not_charging_shows_the_charger(self):
         self.assertEqual(self.icon(BAT0=self.battery("Not charging", 80), AC={"type": "Mains", "online": 1}), "plug inside")
@@ -287,13 +289,13 @@ class BatteryIcon(Wayland):
         self.assertEqual(self.icon(BAT0=self.battery("Charging", 50), AC={"type": "Mains", "online": 1}), "bolt inside")
 
     def test_usb_c_charger(self):
-        self.assertEqual(self.icon(BAT0=self.battery("Full"), usb={"type": "USB", "online": 1}), "plug inside")
+        self.assertEqual(self.icon(BAT0=self.battery("Not charging", 80), usb={"type": "USB", "online": 1}), "plug inside")
 
     def test_a_wireless_mouse_is_not_a_charger(self):
         self.assertEqual(self.icon(BAT0=self.battery("Discharging", 50), mouse={"type": "USB", "scope": "Device", "online": 1}), "none nowhere")
 
     def test_percentage_inside_moves_the_icon_out(self):
-        self.assertEqual(self.icon("inside", BAT0=self.battery("Full"), AC={"type": "Mains", "online": 1}), "plug outside")
+        self.assertEqual(self.icon("inside", BAT0=self.battery("Not charging", 80), AC={"type": "Mains", "online": 1}), "plug outside")
         self.assertEqual(self.icon("inside", BAT0=self.battery("Charging", 50), AC={"type": "Mains", "online": 1}), "bolt outside")
 
 
