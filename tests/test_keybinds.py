@@ -1,4 +1,4 @@
-"""Presses the brightness keys for real: keybinds.lua -> brightness.sh -> a fake backlight."""
+"""Presses the keys for real: keybinds.lua -> the script -> a fake backlight, a fake locker."""
 import re
 import shutil
 import unittest
@@ -69,6 +69,17 @@ echo "fake,backlight,$level,$level%,100"
     def test_notification_shows_the_new_level(self):
         self.press("XF86MonBrightnessUp")
         self.assertIn("Brightness: 60%", (self.tmp / "notified").read_text())
+
+    def test_lock_with_and_without_hypridle(self):
+        log = self.tmp / "locked"
+        self.write("quicklock/quicklock", f'echo quicklock >> "{log}"\n')
+        self.stub("loginctl", f'echo "$*" >> "{log}"\n')
+        for running, expected in (("true", "lock-session\n"), ("false", "quicklock\n")):
+            with self.subTest(hypridle=running):
+                log.unlink(missing_ok=True)
+                self.stub("pgrep", f'[ "$*" = "-x hypridle" ] && {running}\n')
+                self.run_ok(["sh", "-c", self.binds["SUPER + L"]])
+                self.assertEqual(log.read_text(), expected)
 
     def test_no_combo_is_bound_twice(self):
         combos = [combo.lower().replace(" ", "") for combo, _ in self.pairs]

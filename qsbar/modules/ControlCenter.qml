@@ -499,8 +499,7 @@ BarPopup {
                     glyph: Glyphs.lock
                     tooltip: "Lock"
 
-                    // Through logind rather than at the locker directly, the same way scripts/power.sh does it.
-                    onTriggered: Quickshell.execDetached(["loginctl", "lock-session"])
+                    onTriggered: Quickshell.execDetached(["sh", Paths.home + "/.config/hypr/hyprland/scripts/power.sh", "lock"])
                 }
 
                 ActionButton {

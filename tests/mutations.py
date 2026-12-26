@@ -25,6 +25,7 @@ MUTATIONS = [
     ("greeter ignores input.lua", "install.sh", "        echo hypr/hyprland/input.lua", "        echo hypr/hyprland/general.lua", "test_install.GreeterKeyboard.test_input_lua_wins"),
     ("greeter always reads input.lua", "install.sh", "        echo hypr/hyprland/general.lua", "        echo hypr/hyprland/input.lua", "test_install.GreeterKeyboard.test_defaults_to_general_lua"),
     ("brightness keys swapped", "hypr/hyprland/keybinds.lua", 'BrightnessUp", script("brightness.sh", "--key-up")', 'BrightnessUp", script("brightness.sh", "--key-down")', "test_keybinds.Keybinds.test_default_direction"),
+    ("no lock without hypridle", "hypr/hyprland/scripts/power.sh", '  pgrep -x hypridle >/dev/null || exec sh "$HOME/.config/quicklock/quicklock"\n', "", "test_keybinds.Keybinds.test_lock_with_and_without_hypridle"),
     ("inverted option ignored", "hypr/hyprland/scripts/brightness.sh", '"invert_brightness_keys":true', '"nothing":true', "test_keybinds.Keybinds.test_inverted_direction"),
     ("inverted option always on", "hypr/hyprland/scripts/brightness.sh", '"invert_brightness_keys":true', "", "test_keybinds.Keybinds.test_input_lua_from_before_the_option"),
     ("option not saved", "qsbar/services/InputConfig.qml", "    onInvertBrightnessKeysChanged: root.scheduleSave()\n", "", "test_qml.BrightnessOption.test_toggle_is_saved_and_reaches_the_key"),

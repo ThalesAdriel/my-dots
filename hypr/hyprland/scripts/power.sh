@@ -23,7 +23,11 @@ power() {
 
 action="${1-}"
 case "$action" in
-lock) exec loginctl lock-session ;;
+lock)
+  # hypridle is the one that hears logind. Without it nothing would lock, and nothing would say so.
+  pgrep -x hypridle >/dev/null || exec sh "$HOME/.config/quicklock/quicklock"
+  exec loginctl lock-session
+  ;;
 suspend)
   sleep 0.1
   power
