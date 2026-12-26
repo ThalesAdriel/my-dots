@@ -126,7 +126,11 @@ class Wayland(Qml):
             self.assertLess(time.monotonic(), deadline, "sway did not start")
             time.sleep(0.05)
         self.wayland = {"QT_QPA_PLATFORM": "wayland", "WAYLAND_DISPLAY": sockets[0].name}
+        self.sway_env = self.env(SWAYSOCK=str(next(self.runtime.glob("sway-ipc.*"))))
         self.stub("hyprctl", "echo '[]'\n")
+
+    def sway(self, *command):
+        return json.loads(self.run_ok(["swaymsg", "-r", *command], env=self.sway_env))
 
     @staticmethod
     def stop(process):
@@ -211,7 +215,6 @@ class Monitors(Wayland):
 
     def setUp(self):
         super().setUp()
-        self.sway_env = self.env(SWAYSOCK=str(next(self.runtime.glob("sway-ipc.*"))))
         shell = hashlib.md5(str(self.config / "qsbar/shell.qml").encode()).hexdigest()
         self.settings = self.tmp / f"state/quickshell/by-shell/{shell}/settings.json"
         self.settings.parent.mkdir(parents=True)
@@ -228,9 +231,6 @@ class Monitors(Wayland):
         while "barColor" not in self.settings.read_text():
             self.assertLess(time.monotonic(), deadline, self.log.read_text())
             time.sleep(0.1)
-
-    def sway(self, *command):
-        return json.loads(self.run_ok(["swaymsg", "-r", *command], env=self.sway_env))
 
     def taken(self):
         heights = {output["name"]: output["rect"]["height"] for output in self.sway("-t", "get_outputs")}
@@ -267,6 +267,59 @@ class Monitors(Wayland):
         self.assertTaken({"1": (self.bar, 0), "2": (self.bar, 0)})
         self.pick()
         self.assertTaken({"1": (self.bar, self.plank), "2": (self.bar, self.plank)})
+
+
+class SettingsWindow(Wayland):
+    """Settings is a window like any other, opened and closed by the same command."""
+
+    def setUp(self):
+        super().setUp()
+        self.start("qsbar")
+
+    def settings(self, action):
+        self.run_ok(["qs", "ipc", "-p", str(self.config / "qsbar/shell.qml"), "call", "settings", action], env=self.env(**self.wayland))
+
+    def windows(self):
+        nodes, found = [self.sway("-t", "get_tree")], []
+        while nodes:
+            node = nodes.pop()
+            nodes += node["nodes"] + node["floating_nodes"]
+            if node.get("app_id"):
+                found.append((node["app_id"], node["name"], node["focused"]))
+        return found
+
+    def assertWindows(self, *expected):
+        deadline = time.monotonic() + 8
+        while (windows := self.windows()) != list(expected):
+            self.assertLess(time.monotonic(), deadline, f"{windows}\n{self.log.read_text()}")
+            time.sleep(0.1)
+
+    def test_opens_and_closes(self):
+        self.settings("toggle")
+        self.assertWindows(("preferences-system", "Settings", True))
+        # By its class it floats in Hyprland, which tiles everything else.
+        rule = re.search(r'class = "\^\(preferences-system\)\$" \},\n\tfloat = true', (REPO / "hypr/hyprland/rules.lua").read_text())
+        self.assertIsNotNone(rule)
+        self.settings("toggle")
+        self.assertWindows()
+
+    def test_closed_from_outside_opens_again(self):
+        self.settings("open")
+        self.assertWindows(("preferences-system", "Settings", True))
+        self.sway('[app_id="preferences-system"]', "kill")
+        self.assertWindows()
+        self.settings("toggle")
+        self.assertWindows(("preferences-system", "Settings", True))
+
+    def test_is_not_closed_from_another_workspace(self):
+        self.settings("toggle")
+        self.assertWindows(("preferences-system", "Settings", True))
+        self.sway("workspace", "2")
+        self.assertWindows(("preferences-system", "Settings", False))
+        # Hyprland is the one asked to bring it to the front, and here there is only sway.
+        self.settings("toggle")
+        time.sleep(1)
+        self.assertWindows(("preferences-system", "Settings", False))
 
 
 class WallpaperFolder(Qml):

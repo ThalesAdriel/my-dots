@@ -192,7 +192,7 @@ BarPopup {
                     hoverEnabled: true
                     onClicked: {
                         root.shown = false;
-                        UiState.settingsOpen = true;
+                        UiState.settingsAsked("");
                     }
                 }
             }

@@ -5,11 +5,10 @@ import Quickshell
 Singleton {
     property bool controlCenterOpen: false
 
-    // The settings window, in the middle of whichever output had focus when it was asked for.
     property bool settingsOpen: false
 
-    // Opens Settings on one of its pages.
-    signal settingsPageAsked(string page)
+    // Opens Settings on one of its pages, or on the last one with "".
+    signal settingsAsked(string page)
 
     // The workspace overview, which covers the whole output while it is up.
     property bool overviewOpen: false

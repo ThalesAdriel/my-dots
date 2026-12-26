@@ -13,7 +13,7 @@ BarButton {
         {
             label: "Bluetooth settings",
             icon: Glyphs.gear,
-            action: () => UiState.settingsPageAsked("bluetooth")
+            action: () => UiState.settingsAsked("bluetooth")
         }
     ])
 

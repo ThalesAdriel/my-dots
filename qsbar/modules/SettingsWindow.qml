@@ -3,14 +3,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
 import Quickshell.Hyprland
 import "root:/config"
 import "root:/components"
 import "root:/services"
 import "root:/modules/settings"
 
-// Settings as a window of its own in the middle of the screen.
+// Settings as a window like any other, which moves, resizes and goes to another workspace.
 Scope {
     id: scope
 
@@ -188,6 +187,14 @@ Scope {
         UiState.settingsOpen = false;
     }
 
+    // Already open somewhere behind, it comes to the front instead of opening again.
+    function show(): void {
+        if (scope.open)
+            windowLoader.item.raise();
+        else
+            UiState.settingsOpen = true;
+    }
+
     // Any way of picking a page leaves the search.
     function showPage(key: string): void {
         if (windowLoader.item)
@@ -231,13 +238,14 @@ Scope {
                 Qt.callLater(gc);
         }
 
-        function onSettingsPageAsked(page: string): void {
-            scope.showPage(page);
-            UiState.settingsOpen = true;
+        function onSettingsAsked(page: string): void {
+            if (page !== "")
+                scope.showPage(page);
+            scope.show();
         }
     }
 
-    // Lazy PanelWindow: 0 QQuickWindow / Wayland EGL swapchain RAM when Settings is closed.
+    // Lazy window: 0 QQuickWindow / Wayland EGL swapchain RAM when Settings is closed.
     Loader {
         id: windowLoader
 
@@ -248,8 +256,10 @@ Scope {
     Component {
         id: settingsWindowComponent
 
-        PanelWindow {
+        FloatingWindow {
             id: window
+
+            readonly property bool active: focusSink.Window.active
 
             function focusRoot(): void {
                 focusSink.forceActiveFocus();
@@ -264,32 +274,21 @@ Scope {
                 pageEntrance.restart();
             }
 
-        screen: {
-            for (const candidate of Quickshell.screens) {
-                if (candidate.name === scope.openedOn)
-                    return candidate;
+            // By the class shell.qml gives it, which no other window of the bar shows.
+            function raise(): void {
+                Hypr.dispatch("hl.dsp.focus({ window = 'class:preferences-system' })", "focuswindow class:preferences-system");
             }
-            return null;
-        }
 
-        // The card and nothing round it, on top of whatever is there, the way fuzzel opens.
-        WlrLayershell.namespace: Theme.panelLayerNamespace
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: scope.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            // The output it opens on, which the window only knows once it is there.
+            readonly property var room: Quickshell.screens.find(candidate => candidate.name === scope.openedOn) || window.screen
 
-        implicitWidth: Math.min(860, (window.screen ? window.screen.width : 1920) - 48)
-        implicitHeight: Math.min(640, (window.screen ? window.screen.height : 1080) - 96)
-
-        exclusiveZone: 0
-        color: "transparent"
-        visible: scope.open
-
-        // Clicking anywhere else, a keybind that opens something else, or a window taking focus on its own, puts settings away.
-        HyprlandFocusGrab {
-            windows: [window]
-            active: scope.open && window.visible
-            onCleared: scope.close()
-        }
+            title: "Settings"
+            color: Theme.solidBackground
+            minimumSize: Qt.size(Math.min(680, window.implicitWidth), Math.min(460, window.implicitHeight))
+            implicitWidth: Math.min(1160, window.room.width - 80)
+            implicitHeight: Math.min(800, window.room.height - 120)
+            visible: scope.open
+            onClosed: scope.close()
 
         Item {
             id: focusSink
@@ -340,9 +339,7 @@ Scope {
                 readonly property int sidebarWidth: 196
 
                 anchors.fill: parent
-
                 color: Theme.solidBackground
-                radius: Theme.cardRadius
 
                 // Taking the focus on a click that lands on nothing is what ends an edit in a text field when you click away from it.
                 MouseArea {
@@ -358,6 +355,17 @@ Scope {
                     anchors.right: parent.right
                     anchors.margins: card.padding
                     height: 30
+
+                    // The title bar, which the window is also moved by.
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -card.padding
+                        anchors.bottomMargin: 0
+                        onPressed: {
+                            focusSink.forceActiveFocus();
+                            window.startSystemMove();
+                        }
+                    }
 
                     IconText {
                         id: headerIcon
@@ -919,11 +927,14 @@ Scope {
         target: "settings"
 
         function toggle(): void {
-            UiState.settingsOpen = !UiState.settingsOpen;
+            if (scope.open && windowLoader.item.active)
+                scope.close();
+            else
+                scope.show();
         }
 
         function open(): void {
-            UiState.settingsOpen = true;
+            scope.show();
         }
 
         function close(): void {

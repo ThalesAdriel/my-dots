@@ -45,6 +45,13 @@ hl.window_rule({
 	float = true,
 })
 
+-- The settings of qsbar.
+hl.window_rule({
+	match = { class = "^(preferences-system)$" },
+	float = true,
+	center = true,
+})
+
 -- Only the password dialog, the main window is all lowercase.
 hl.window_rule({
 	match = { class = "^(rustdesk)$", initial_title = "^(RustDesk)$" },

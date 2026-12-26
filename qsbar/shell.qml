@@ -2,6 +2,9 @@
 //@ pragma Env QSG_ATLAS_WIDTH=512
 //@ pragma Env QSG_ATLAS_HEIGHT=512
 
+// The class of the settings window, which docks also look for an icon by.
+//@ pragma AppId preferences-system
+
 import QtQuick
 import Quickshell
 import "root:/modules"

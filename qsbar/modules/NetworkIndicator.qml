@@ -16,7 +16,7 @@ BarButton {
         {
             label: root.onWifi ? "Wi-Fi settings" : "Network settings",
             icon: Glyphs.gear,
-            action: () => UiState.settingsPageAsked(root.onWifi ? "wifi" : "network")
+            action: () => UiState.settingsAsked(root.onWifi ? "wifi" : "network")
         }
     ])
 
