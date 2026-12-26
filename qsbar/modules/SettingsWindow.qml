@@ -117,6 +117,12 @@ Scope {
             dividerBefore: false
         },
         {
+            key: "ocr",
+            title: "Text Recognition",
+            glyph: Glyphs.language,
+            dividerBefore: false
+        },
+        {
             key: "startup",
             title: "Startup",
             glyph: Glyphs.apps,

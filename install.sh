@@ -54,6 +54,8 @@ nwg-look
 rsync
 satty
 starship
+tesseract
+tesseract-data-eng
 vis
 vis-lexers
 xdg-desktop-portal-gtk

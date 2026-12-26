@@ -206,6 +206,8 @@ Column {
             return { action: "Screenshot region", category: "Screenshots & Power" };
         if (/^shot\(\s*"output"\s*\)$/.test(expr))
             return { action: "Screenshot active screen", category: "Screenshots & Power" };
+        if (/^script\(\s*"screenshot_text\.sh"/.test(expr))
+            return { action: "Copy the text of a region", category: "Screenshots & Power" };
         if (/grim\s/.test(expr))
             return { action: "Screenshot all screens", category: "Screenshots & Power" };
         if (/^power\(\s*"lock"\s*\)$/.test(expr))

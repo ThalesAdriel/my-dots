@@ -69,6 +69,7 @@ hl.bind(super("I"), run(qsbar .. " settings toggle"))
 
 hl.bind(super("SHIFT + S"), shot("region"))
 hl.bind(super("SHIFT + E"), shot("region-edit"))
+hl.bind(super("SHIFT + X"), script("screenshot_text.sh"))
 hl.bind("Print", shot("output"), locked)
 hl.bind("CTRL + Print", shot("all"), locked)
 

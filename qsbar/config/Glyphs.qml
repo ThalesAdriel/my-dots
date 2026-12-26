@@ -76,6 +76,8 @@ Singleton {
     readonly property string image: ""
     readonly property string paintbrush: ""
     readonly property string userLock: ""
+    readonly property string language: ""
+    readonly property string font: ""
 
     // The shelf.
     readonly property string file: ""

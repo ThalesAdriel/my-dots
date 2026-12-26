@@ -276,8 +276,11 @@ class SettingsWindow(Wayland):
         super().setUp()
         self.start("qsbar")
 
+    def ask(self, *call):
+        return self.run_ok(["qs", "ipc", "-p", str(self.config / "qsbar/shell.qml"), "call", *call], env=self.env(**self.wayland))
+
     def settings(self, action):
-        self.run_ok(["qs", "ipc", "-p", str(self.config / "qsbar/shell.qml"), "call", "settings", action], env=self.env(**self.wayland))
+        self.ask("settings", action)
 
     def windows(self):
         nodes, found = [self.sway("-t", "get_tree")], []
@@ -310,6 +313,10 @@ class SettingsWindow(Wayland):
         self.assertWindows()
         self.settings("toggle")
         self.assertWindows(("preferences-system", "Settings", True))
+
+    def test_tells_the_script_what_to_read(self):
+        # From the first moment, with Settings never opened.
+        self.assertEqual(self.ask("screenshot", "languages"), "eng\n")
 
     def test_is_not_closed_from_another_workspace(self):
         self.settings("toggle")
@@ -359,6 +366,60 @@ class Shelf(Wayland):
 
     def test_on_a_monitor_without_a_bar(self):
         self.assertEqual(self.use("open:2", barMonitor="HEADLESS-1"), ["1:"])
+
+
+class TextLanguages(Qml):
+    """The Text Recognition page, with a curl that has only some of the files."""
+
+    def setUp(self):
+        super().setUp()
+        self.system, self.own = self.tmp / "tessdata", self.home / ".local/share/tessdata"
+        self.system.mkdir()
+        for code in ("eng", "osd"):
+            (self.system / f"{code}.traineddata").touch()
+        self.stub("tesseract", "exit 0\n")
+        self.stub("curl", f"""echo "$@" >> "{self.tmp}/asked"
+while [ "$1" != -o ]; do shift; done
+printf '\\r### 50.0%%' >&2
+sleep ${{SLOW:-0}}
+echo data > "$2"
+case "$3" in *por.trained*|*jpn*) ;; *) exit 22 ;; esac
+""")
+
+    def use(self, *steps, **env):
+        """The languages there, * for the downloaded ones, the ones that are on, the first ones to download and the error."""
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml/OcrTest.qml", target / "shell.qml")
+        output = self.launch(target / "shell.qml", TEST_STEPS=" ".join(steps), TESSDATA_PREFIX=str(self.system), QT_QPA_PLATFORM="offscreen", **env)
+        self.assertNotIn("TypeError", output)
+        return [tuple(part.strip() for part in state.split("|")) for state in re.findall(r"OCR (.*)$", output, re.M)]
+
+    def files(self):
+        return sorted(path.name for path in self.own.iterdir())
+
+    def test_download_and_remove(self):
+        there, searched, downloaded = self.use("wait", "search:português", "download:por")
+        self.assertEqual(there, ("eng", "eng", "afr sqi amh", ""))
+        self.assertEqual(searched, ("eng", "eng", "por", ""))
+        self.assertEqual(downloaded, ("eng por*", "eng+por", "", ""))
+        self.assertEqual(self.files(), ["por.traineddata"])
+        self.assertIn("https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/por.traineddata", (self.tmp / "asked").read_text())
+        # The next time it is all still there. Off keeps the file and the trash deletes it.
+        off, removed = self.use("switch:eng", "remove:por")
+        self.assertEqual(off[:2], ("eng por*", "por"))
+        self.assertEqual(removed[:2], ("eng", ""))
+        self.assertEqual(self.files(), [])
+
+    def test_two_at_once(self):
+        # The second one is asked for while the first one is still on its way.
+        states = self.use("search:japan", "download:jpn", "download:jpn_vert", "wait", "wait", SLOW="1.6")
+        self.assertEqual([state[1] for state in states], ["eng", "eng", "eng+jpn", "eng+jpn+jpn_vert", "eng+jpn+jpn_vert"])
+        self.assertEqual(self.files(), ["jpn.traineddata", "jpn_vert.traineddata"])
+
+    def test_failed_download(self):
+        self.assertEqual(self.use("search:welsh", "download:cym")[-1], ("eng", "eng", "cym", "Could not download Welsh. Check the connection and try again."))
+        self.assertEqual(self.files(), [])
 
 
 class WallpaperFolder(Qml):

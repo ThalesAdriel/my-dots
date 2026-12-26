@@ -103,8 +103,61 @@ Scope {
         scope.dismiss(entry.id);
     }
 
+    function copyText(entry: var): void {
+        Quickshell.execDetached([Paths.home + "/.config/hypr/hyprland/scripts/screenshot_text.sh", entry.path]);
+    }
+
+    // Tiny pill in a corner of the picture, fading in on hover only.
+    component CornerButton: Rectangle {
+        id: corner
+
+        required property string glyph
+        property color hoverColor: Theme.accent
+        property bool shown: false
+        readonly property bool hovered: cornerMouse.containsMouse
+
+        signal activated
+
+        anchors.top: parent.top
+        anchors.margins: 6
+        width: 20
+        height: 20
+        radius: 10
+        color: cornerMouse.containsPress ? Theme.fillPressed : (corner.hovered ? corner.hoverColor : Qt.rgba(0, 0, 0, 0.62))
+        opacity: corner.shown ? 1.0 : 0.0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.durationFast
+            }
+        }
+
+        IconText {
+            anchors.centerIn: parent
+            fillBarHeight: false
+            text: corner.glyph
+            color: Theme.textPrimary
+            font.pixelSize: 9
+        }
+
+        MouseArea {
+            id: cornerMouse
+
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: corner.activated()
+        }
+    }
+
     IpcHandler {
         target: "screenshot"
+
+        // Asked by hypr/hyprland/scripts/screenshot_text.sh.
+        function languages(): string {
+            return Settings.ocrLanguages.join("+");
+        }
 
         function preview(path: string): void {
             scope.showPath(path);
@@ -183,7 +236,7 @@ Scope {
                             property string gesture: "none"
                             property real startX: 0
                             property real startY: 0
-                            readonly property bool hovered: cardMouse.containsMouse || closeMouse.containsMouse
+                            readonly property bool hovered: cardMouse.containsMouse || readButton.hovered || closeButton.hovered
 
                             width: 168
                             height: 104
@@ -360,40 +413,23 @@ Scope {
                                         }
                                     }
 
-                                    // Tiny close pill fading in on hover only.
-                                    Rectangle {
-                                        anchors.top: parent.top
+                                    CornerButton {
+                                        id: readButton
+
+                                        anchors.left: parent.left
+                                        glyph: Glyphs.font
+                                        shown: card.hovered
+                                        onActivated: scope.copyText(card.modelData)
+                                    }
+
+                                    CornerButton {
+                                        id: closeButton
+
                                         anchors.right: parent.right
-                                        anchors.margins: 6
-                                        width: 20
-                                        height: 20
-                                        radius: 10
-                                        color: closeMouse.containsPress ? Theme.fillPressed : (closeMouse.containsMouse ? Theme.urgent : Qt.rgba(0, 0, 0, 0.62))
-                                        opacity: card.hovered ? 1.0 : 0.0
-                                        visible: opacity > 0
-
-                                        Behavior on opacity {
-                                            NumberAnimation {
-                                                duration: Theme.durationFast
-                                            }
-                                        }
-
-                                        IconText {
-                                            anchors.centerIn: parent
-                                            fillBarHeight: false
-                                            text: Glyphs.xmark
-                                            color: Theme.textPrimary
-                                            font.pixelSize: 9
-                                        }
-
-                                        MouseArea {
-                                            id: closeMouse
-
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: card.dismissAnimated()
-                                        }
+                                        glyph: Glyphs.xmark
+                                        hoverColor: Theme.urgent
+                                        shown: card.hovered
+                                        onActivated: card.dismissAnimated()
                                     }
                                 }
                             }

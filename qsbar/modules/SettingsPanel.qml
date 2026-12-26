@@ -70,6 +70,8 @@ Item {
             return "settings/KeyboardPage.qml";
         case "mouse":
             return "settings/MousePage.qml";
+        case "ocr":
+            return "settings/OcrPage.qml";
         case "startup":
             return "settings/AppsPage.qml";
         case "advanced":

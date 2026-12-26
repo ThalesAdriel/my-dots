@@ -77,6 +77,9 @@ Singleton {
     property alias screenshotSound: adapter.screenshotSound
     property alias screenshotThumbnailSeconds: adapter.screenshotThumbnailSeconds
 
+    // What the text of the screen is read in, as tesseract calls them.
+    property alias ocrLanguages: adapter.ocrLanguages
+
     // macOS-style subtle translucent border decoration on bar/popups/dock/settings.
     property alias macBorderDecoration: adapter.macBorderDecoration
 
@@ -206,6 +209,7 @@ Singleton {
         adapter.screenshotStyle = "thumbnail";
         adapter.screenshotSound = true;
         adapter.screenshotThumbnailSeconds = 5;
+        adapter.ocrLanguages = ["eng"];
         adapter.macBorderDecoration = true;
         adapter.showAllHardwarePages = false;
         adapter.plankEnabled = false;
@@ -321,6 +325,7 @@ Singleton {
             property string screenshotStyle: "thumbnail"
             property bool screenshotSound: true
             property int screenshotThumbnailSeconds: 5
+            property var ocrLanguages: ["eng"]
             property bool macBorderDecoration: true
             property bool showAllHardwarePages: false
 
