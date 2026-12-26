@@ -95,6 +95,7 @@ MUTATIONS = [
     ("nothing copied over what was copied", "hypr/hyprland/scripts/screenshot_text.sh", "=~ [^[:space:]] ]]", "=~ . ]]", "test_keybinds.TextRecognition.test_no_text_leaves_the_clipboard_alone"),
     ("frozen screen left behind", "hypr/hyprland/scripts/screenshot_text.sh", '  kill "$still" 2>/dev/null || true\n', "", "test_keybinds.TextRecognition.test_copies_the_text_of_the_region"),
     ("frozen screen when the capture fails", "hypr/hyprland/scripts/screenshot_text.sh", ' "$picture" || true\n', ' "$picture"\n', "test_keybinds.TextRecognition.test_a_picture_that_cannot_be_read"),
+    ("dozens of spaces between two columns", "hypr/hyprland/scripts/screenshot_text.sh", " | tr -s ' '", "", "test_keybinds.TextRecognition.test_copies_the_text_of_the_region"),
     ("half a download counts", "qsbar/services/Ocr.qml", '-o "$part" "$3', '-o "$1/$2.traineddata" "$3', "test_qml.TextLanguages.test_failed_download"),
     ("downloaded but not read", "qsbar/services/Ocr.qml", "                root.setOn(downloader.code, true);\n", "                {}\n", "test_qml.TextLanguages.test_download_and_remove"),
     ("second download forgotten", "qsbar/services/Ocr.qml", "            Qt.callLater(root.next);\n", "", "test_qml.TextLanguages.test_two_at_once"),

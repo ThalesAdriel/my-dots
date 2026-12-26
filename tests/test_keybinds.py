@@ -116,7 +116,7 @@ class TextRecognition(Sandbox):
         self.stub("wl-copy", f'cat > "{self.tmp}/copied"\n')
         self.stub("notify-send", f'printf "%s\\n" "$@" >> "{self.tmp}/notified"\n')
         self.text = self.tmp / "text"
-        self.text.write_text("Olá, <mundo> & cia\nsegunda linha\n\n")
+        self.text.write_text("Olá, <mundo> & cia\nsegunda           linha\n\n")
 
     def read(self, *args, code=0):
         """What was copied and what the notification said."""

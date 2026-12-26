@@ -55,9 +55,9 @@ fi
 
 # Three times bigger, because it was made for print and the text of a screen is small: half of the mistakes go away.
 # As a single block, so the lines come in the order they are on the screen, and with only the spaces that are there: Chinese and
-# Japanese have none and it makes them up.
+# Japanese have none and it makes them up. Two things far apart in a line would come with dozens, so one is enough.
 if ! text="$(ffmpeg -nostdin -loglevel error -i "file:$picture" -vf "scale=iw*3:-1:flags=bicubic,format=gray" -c:v pgm -f image2pipe - |
-  tesseract - - --tessdata-dir "$work" -l "$found" --psm 6 -c preserve_interword_spaces=1 -c page_separator= 2>/dev/null | cat -s)"; then
+  tesseract - - --tessdata-dir "$work" -l "$found" --psm 6 -c preserve_interword_spaces=1 -c page_separator= 2>/dev/null | tr -s ' ' | cat -s)"; then
   notify "Could not read the text"
   exit 1
 fi
