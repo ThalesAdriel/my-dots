@@ -45,6 +45,14 @@ Column {
         Group {
             title: "Bar"
 
+            ChoiceRow {
+                label: "Monitor"
+                applies: Quickshell.screens.length > 1
+                options: Monitors.choices(Settings.barMonitor)
+                current: Settings.barMonitor
+                onPicked: value => Settings.barMonitor = value
+            }
+
             SwatchRow {
                 label: "Colour"
                 options: SettingsContext.surfaceColors
@@ -241,6 +249,14 @@ Column {
                 ]
                 current: Settings.plankPosition
                 onPicked: value => Settings.plankPosition = String(value)
+            }
+
+            ChoiceRow {
+                label: "Monitor"
+                applies: Settings.plankEnabled && Quickshell.screens.length > 1
+                options: Monitors.choices(Settings.plankMonitor)
+                current: Settings.plankMonitor
+                onPicked: value => Settings.plankMonitor = value
             }
 
             ToggleRow {

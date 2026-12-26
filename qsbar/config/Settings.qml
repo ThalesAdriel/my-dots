@@ -11,6 +11,10 @@ Singleton {
     property alias barOpacity: adapter.barOpacity
     property alias barRadius: adapter.barRadius
     property alias barHeight: adapter.barHeight
+    // The one monitor the bar or the Plank is on, by name, or "" for all of them.
+    property alias barMonitor: adapter.barMonitor
+    property alias plankMonitor: adapter.plankMonitor
+
     property alias outerCorners: adapter.outerCorners
     property alias outerCornerRadius: adapter.outerCornerRadius
     property alias barBlur: adapter.barBlur
@@ -158,6 +162,7 @@ Singleton {
         adapter.barOpacity = 0.30;
         adapter.barRadius = 0;
         adapter.barHeight = 25;
+        adapter.barMonitor = "";
         adapter.outerCorners = true;
         adapter.outerCornerRadius = 12;
         adapter.barBlur = true;
@@ -205,6 +210,7 @@ Singleton {
         adapter.showAllHardwarePages = false;
         adapter.plankEnabled = false;
         adapter.plankAutoHide = false;
+        adapter.plankMonitor = "";
         adapter.plankIconSize = 44;
         adapter.plankPosition = "bottom";
         adapter.plankMagnification = 1.25;
@@ -264,6 +270,7 @@ Singleton {
             property real barOpacity: 0.30
             property int barRadius: 0
             property int barHeight: 25
+            property string barMonitor: ""
             property bool outerCorners: true
             property int outerCornerRadius: 12
             property bool barBlur: true
@@ -319,6 +326,7 @@ Singleton {
 
             property bool plankEnabled: false
             property bool plankAutoHide: false
+            property string plankMonitor: ""
             property int plankIconSize: 44
             property string plankPosition: "bottom"
             property real plankMagnification: 1.25

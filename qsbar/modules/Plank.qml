@@ -220,7 +220,7 @@ Scope {
     }
 
     Variants {
-        model: PlankService.enabled ? Quickshell.screens : []
+        model: PlankService.enabled ? Monitors.plank : []
 
         delegate: PanelWindow {
             id: dockWindow

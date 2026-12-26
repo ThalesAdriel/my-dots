@@ -16,7 +16,7 @@ ShellRoot {
     }
 
     Variants {
-        model: Quickshell.screens
+        model: Monitors.bar
 
         Bar {
         }

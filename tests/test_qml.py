@@ -1,4 +1,5 @@
 """Runs the shells' QML in the real Quickshell, offscreen."""
+import hashlib
 import json
 import re
 import shutil
@@ -106,6 +107,8 @@ class BrightnessOption(Qml):
 class Wayland(Qml):
     """Panels and the lock screen need a compositor, so these run inside a headless sway."""
 
+    monitors = 1
+
     def setUp(self):
         super().setUp()
         config = self.tmp / "sway"
@@ -114,7 +117,7 @@ class Wayland(Qml):
         self.addCleanup(log.close)
         sway = subprocess.Popen(
             ["sway", "-c", str(config)], stdout=log, stderr=log,
-            env=self.env(WLR_BACKENDS="headless", WLR_RENDERER="pixman", WLR_LIBINPUT_NO_DEVICES="1"),
+            env=self.env(WLR_BACKENDS="headless", WLR_HEADLESS_OUTPUTS=str(self.monitors), WLR_RENDERER="pixman", WLR_LIBINPUT_NO_DEVICES="1"),
         )
         self.addCleanup(self.stop, sway)
         deadline = time.monotonic() + 10
@@ -133,6 +136,24 @@ class Wayland(Qml):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+    def start(self, shell):
+        """Opens a shell as shipped, in the background."""
+        shutil.copytree(REPO / shell, self.config / shell)
+        self.log = self.tmp / "qs.log"
+        out = open(self.log, "w")
+        self.addCleanup(out.close)
+        process = subprocess.Popen(
+            ["qs", "--no-color", "-p", str(self.config / shell / "shell.qml")],
+            env=self.env(QT_QUICK_BACKEND="software", **self.wayland), stdout=out, stderr=out,
+        )
+        self.addCleanup(self.stop, process)
+        deadline = time.monotonic() + 20
+        while "Configuration Loaded" not in self.log.read_text():
+            self.assertIsNone(process.poll(), self.log.read_text())
+            self.assertLess(time.monotonic(), deadline, self.log.read_text())
+            time.sleep(0.1)
+        return process
 
 
 class PlankMonitor(Qml):
@@ -172,6 +193,66 @@ class PlankMonitor(Qml):
 
     def test_focused_on_the_other_monitor(self):
         self.assertEqual(self.click(1, ("a1", 0, True), ("a2", 0, False), ("b1", 1, False)), "b1")
+
+
+class Monitors(Wayland):
+    """The shipped qsbar on two monitors. Tells where things are by the height they take from the windows."""
+
+    monitors = 2
+    bar, plank = 25, 78
+
+    def setUp(self):
+        super().setUp()
+        self.sway_env = self.env(SWAYSOCK=str(next(self.runtime.glob("sway-ipc.*"))))
+        shell = hashlib.md5(str(self.config / "qsbar/shell.qml").encode()).hexdigest()
+        self.settings = self.tmp / f"state/quickshell/by-shell/{shell}/settings.json"
+        self.settings.parent.mkdir(parents=True)
+
+    def pick(self, **settings):
+        defaults = {"barMonitor": "", "plankMonitor": ""}
+        self.settings.write_text(json.dumps({"plankEnabled": True, **defaults, **settings}))
+
+    def open(self, **settings):
+        self.pick(**settings)
+        self.start("qsbar")
+        # It saves every setting once when it opens, over a change made at that very moment.
+        deadline = time.monotonic() + 8
+        while "barColor" not in self.settings.read_text():
+            self.assertLess(time.monotonic(), deadline, self.log.read_text())
+            time.sleep(0.1)
+
+    def sway(self, *command):
+        return json.loads(self.run_ok(["swaymsg", "-r", *command], env=self.sway_env))
+
+    def taken(self):
+        heights = {output["name"]: output["rect"]["height"] for output in self.sway("-t", "get_outputs")}
+        areas = {w["output"]: w["rect"] for w in self.sway("-t", "get_workspaces")}
+        return {name.removeprefix("HEADLESS-"): (area["y"], heights[name] - area["y"] - area["height"]) for name, area in areas.items()}
+
+    def assertTaken(self, expected):
+        deadline = time.monotonic() + 8
+        while (taken := self.taken()) != expected:
+            self.assertLess(time.monotonic(), deadline, f"{taken} is not {expected}\n{self.log.read_text()}")
+            time.sleep(0.1)
+
+    def test_each_on_the_monitor_i_picked(self):
+        self.open()
+        self.assertTaken({"1": (self.bar, self.plank), "2": (self.bar, self.plank)})
+        self.pick(barMonitor="HEADLESS-1", plankMonitor="HEADLESS-2")
+        self.assertTaken({"1": (self.bar, 0), "2": (0, self.plank)})
+        self.pick(barMonitor="HEADLESS-2")
+        self.assertTaken({"1": (0, self.plank), "2": (self.bar, self.plank)})
+
+    def test_an_unplugged_monitor_comes_back(self):
+        self.open(barMonitor="HEADLESS-1", plankMonitor="HEADLESS-3")
+        # The Plank has to be somewhere, and on one monitor only.
+        time.sleep(2)
+        self.assertEqual(sorted(plank for _, plank in self.taken().values()), [0, self.plank])
+        self.sway("create_output")
+        self.assertTaken({"1": (self.bar, 0), "2": (0, 0), "3": (0, self.plank)})
+        self.sway("output", "HEADLESS-1", "unplug")
+        self.sway("output", "HEADLESS-3", "unplug")
+        self.assertTaken({"2": (self.bar, self.plank)})
 
 
 class WallpaperFolder(Qml):
@@ -561,25 +642,12 @@ class ShellStarts(Wayland):
     """Opens each shell as shipped and expects it to load and still be running seconds later."""
 
     def check(self, shell):
-        shutil.copytree(REPO / shell, self.config / shell)
-        log = self.tmp / "qs.log"
-        with open(log, "w") as out:
-            process = subprocess.Popen(
-                ["qs", "--no-color", "-p", str(self.config / shell / "shell.qml")],
-                env=self.env(QT_QUICK_BACKEND="software", **self.wayland), stdout=out, stderr=out,
-            )
-            try:
-                deadline = time.monotonic() + 20
-                while "Configuration Loaded" not in log.read_text():
-                    self.assertIsNone(process.poll(), log.read_text())
-                    self.assertLess(time.monotonic(), deadline, log.read_text())
-                    time.sleep(0.1)
-                time.sleep(3)
-                self.assertIsNone(process.poll(), log.read_text())
-            finally:
-                self.stop(process)
+        process = self.start(shell)
+        time.sleep(3)
+        log = self.log.read_text()
+        self.assertIsNone(process.poll(), log)
         for problem in ("ReferenceError", "TypeError", "SyntaxError", "is not a type"):
-            self.assertNotIn(problem, log.read_text(), log.read_text())
+            self.assertNotIn(problem, log, log)
 
     def test_qsbar(self):
         self.check("qsbar")
