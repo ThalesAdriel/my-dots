@@ -84,6 +84,12 @@ hl.layer_rule({
 	no_anim = true,
 })
 
+-- The frozen screen and the selection of a screenshot, which would shrink away over what comes next.
+hl.layer_rule({
+	match = { namespace = "^(hyprpicker|selection)$" },
+	no_anim = true,
+})
+
 hl.layer_rule({
 	name = "qsbar-blur",
 	match = { namespace = "^qsbar-blur(-popups|-panel)?$" },
