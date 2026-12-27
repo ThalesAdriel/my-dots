@@ -49,7 +49,7 @@ ScreenPreview {
     PathPicker {
         id: wallpaperPick
 
-        candidates: [LockConfig.expand(LockConfig.wallpaper), LockConfig.dir + "/wallpaper", LockConfig.home + "/Pictures/wallpapers/w.jpg"].filter(path => path !== "")
+        candidates: [LockConfig.expand(LockConfig.wallpaper), LockConfig.dir + "/wallpaper", Wallpaper.shown].filter(path => path !== "")
     }
 
     PathPicker {

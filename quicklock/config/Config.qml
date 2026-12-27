@@ -30,7 +30,6 @@ Singleton {
         root.push(list, Quickshell.env("QUICKLOCK_WALLPAPER"));
         root.push(list, settings.wallpaper);
         root.push(list, root.dir + "/wallpaper");
-        root.push(list, root.home + "/Pictures/wallpapers/w.jpg");
         return list;
     }
 
@@ -153,6 +152,8 @@ Singleton {
     PathPicker {
         id: wallpaperPick
         candidates: root.wallpaperPaths
+        // The one of the desktop.
+        otherwise: "awww query 2>/dev/null | sed -n 's/.*currently displaying: image: //p' | head -n 1 | tr -d '\\n'"
     }
 
     PathPicker {

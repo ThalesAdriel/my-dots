@@ -7,7 +7,10 @@ Process {
     property var candidates: []
     property string result: ""
 
-    command: ["sh", "-c", "for f in \"$@\"; do [ -r \"$f\" ] && { printf %s \"$f\"; exit 0; }; done", "quicklock"].concat(root.candidates)
+    // Shell that prints a path, for when none of the candidates can be read.
+    property string otherwise: ""
+
+    command: ["sh", "-c", "for f in \"$@\"; do [ -r \"$f\" ] && { printf %s \"$f\"; exit 0; }; done; " + root.otherwise, "quicklock"].concat(root.candidates)
 
     stdout: StdioCollector {
         id: sink

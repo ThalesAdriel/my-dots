@@ -16,6 +16,7 @@ ShellRoot {
         SystemTheme.followAccent();
         Network.enforceStartupPolicy();
         CopySound.init();
+        Wallpaper.init();
     }
 
     Variants {

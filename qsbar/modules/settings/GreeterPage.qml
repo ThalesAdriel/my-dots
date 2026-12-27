@@ -105,22 +105,17 @@ Column {
 
         // What the first output is showing.
         ButtonRow {
-            readonly property string desktop: {
-                const first = Wallpaper.outputs.length > 0 ? Wallpaper.current[Wallpaper.outputs[0]] : undefined;
-                return first !== undefined ? first : "";
-            }
-
             label: "Use the desktop wallpaper"
             applies: GreetConfig.background === "image"
-            enabledAction: desktop !== "" && desktop !== GreetConfig.expand(GreetConfig.wallpaper)
-            onTriggered: GreetConfig.setPicture("wallpaper", desktop)
+            enabledAction: Wallpaper.shown !== "" && Wallpaper.shown !== GreetConfig.expand(GreetConfig.wallpaper)
+            onTriggered: GreetConfig.setPicture("wallpaper", Wallpaper.shown)
         }
 
         FieldRow {
             label: "Path"
             applies: GreetConfig.background === "image"
             value: GreetConfig.wallpaper
-            placeholder: "~/Pictures/wallpapers/w.jpg"
+            placeholder: "~/.config/wallpapers/marathon.jpg"
             browse: "file"
             nameFilters: SettingsContext.imageFilters
             onCommitted: text => GreetConfig.setPicture("wallpaper", text)

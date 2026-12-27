@@ -99,6 +99,9 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
     // Every output awww is drawing on, whether or not it has an image yet.
     property var outputs: []
 
+    // What the first output is showing.
+    readonly property string shown: (root.outputs.length > 0 && root.current[root.outputs[0]]) || ""
+
     property bool available: true
     property string lastError: ""
 
@@ -203,6 +206,10 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
         root.available = true;
     }
 
+    // Only so that the bar builds this at the start, for the picture of the first login.
+    function init(): void {
+    }
+
     // awww calls waiting their turn.
     property var queue: []
 
@@ -297,6 +304,15 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
                     root.images = images;
             }
         }
+    }
+
+    // awww brings back the last picture by itself, so only the first login has none, and gets the first one in the folder.
+    Process {
+        running: Settings.loaded
+        command: ["sh", "-c", `[ -z "$(find "\${XDG_CACHE_HOME:-$HOME/.cache}/awww" -type f 2>/dev/null | head -n 1)" ] || exit 0
+for try in 1 2 3 4 5 6 7 8 9 10; do awww query >/dev/null 2>&1 && break; sleep 0.5; done
+picture=$(find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \\) | sort -f | head -n 1)
+[ -z "$picture" ] || exec awww img "$picture" --resize "$2" --transition-type none`, "qsbar-first-wallpaper", root.folder, Settings.wallpaperResize]
     }
 
     Process {

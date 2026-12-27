@@ -13,7 +13,7 @@ Column {
 
     spacing: 18
 
-    // The desktop's wallpaper too, which the button under the grid offers.
+    // The desktop's wallpaper too, which is the one shown without a picture of its own.
     Component.onCompleted: {
         Wallpaper.scan();
         Wallpaper.refresh();
@@ -69,26 +69,21 @@ Column {
         shown: page.tab === "background"
 
         WallpaperGrid {
-            selected: [LockConfig.expand(LockConfig.wallpaper)]
+            selected: [LockConfig.wallpaper === "" ? Wallpaper.shown : LockConfig.expand(LockConfig.wallpaper)]
             onPicked: path => LockConfig.wallpaper = path
         }
 
-        // What the first output is showing.
+        // Without a picture of its own the lock screen shows the one of the desktop, whichever it is by then.
         ButtonRow {
-            readonly property string desktop: {
-                const first = Wallpaper.outputs.length > 0 ? Wallpaper.current[Wallpaper.outputs[0]] : undefined;
-                return first !== undefined ? first : "";
-            }
-
-            label: "Use the desktop wallpaper"
-            enabledAction: desktop !== "" && desktop !== LockConfig.expand(LockConfig.wallpaper)
-            onTriggered: LockConfig.wallpaper = desktop
+            label: "Always the desktop wallpaper"
+            enabledAction: LockConfig.wallpaper !== ""
+            onTriggered: LockConfig.wallpaper = ""
         }
 
         FieldRow {
             label: "Path"
             value: LockConfig.wallpaper
-            placeholder: "~/Pictures/wallpapers/w.jpg"
+            placeholder: "The desktop wallpaper"
             browse: "file"
             nameFilters: SettingsContext.imageFilters
             onCommitted: text => LockConfig.wallpaper = text

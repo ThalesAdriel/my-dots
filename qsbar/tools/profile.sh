@@ -24,7 +24,7 @@ done
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 QSBAR_DIR=$(dirname -- "$SCRIPT_DIR")
 SHELL_QML=${QSBAR_SHELL:-$HOME/.config/qsbar/shell.qml}
-WALLPAPERS=${QSBAR_WALLPAPERS:-$HOME/Pictures/wallpapers}
+WALLPAPERS=${QSBAR_WALLPAPERS:-$HOME/.config/wallpapers}
 TICK=$(getconf CLK_TCK 2>/dev/null || echo 100)
 PAGESIZE_KB=$(($(getconf PAGESIZE 2>/dev/null || echo 4096) / 1024))
 LOG=$(mktemp)

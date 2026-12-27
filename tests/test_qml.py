@@ -565,6 +565,101 @@ class ShortcutNames(Qml):
         self.assertEqual([name for name in names.values() if "(" in name and '"' in name], [])
 
 
+class FirstWallpaper(Qml):
+    """Somebody else's computer: the pictures of the repo and none of mine."""
+
+    def setUp(self):
+        super().setUp()
+        shutil.copytree(REPO / "qsbar", self.tmp / "qsbar")
+        (self.tmp / "qsbar/shell.qml").write_text(
+            '''import QtQuick
+import Quickshell
+import "root:/services"
+
+ShellRoot {
+    Component.onCompleted: Wallpaper.init()
+
+    Timer {
+        interval: 1500
+        running: true
+        onTriggered: {
+            console.log("RESULT ok");
+            Qt.exit(0);
+        }
+    }
+}
+'''
+        )
+        self.folder = self.config / "wallpapers"
+        self.folder.mkdir()
+        for name in ("Zebra.jpg", "notes.txt", "my dog.png"):
+            (self.folder / name).touch()
+        self.asked = self.tmp / "asked"
+        # Not up yet the first time it is asked, like at login.
+        self.stub("awww", f'[ -e "{self.tmp}/up" ] || {{ touch "{self.tmp}/up"; exit 1; }}\n[ "$1" != img ] || printf "%s\\n" "$2" >> "{self.asked}"\n')
+
+    def picked(self):
+        self.launch(self.tmp / "qsbar/shell.qml", QT_QPA_PLATFORM="offscreen")
+        return self.asked.read_text() if self.asked.exists() else ""
+
+    def test_the_first_login_gets_a_picture(self):
+        self.assertEqual(self.picked(), f"{self.folder}/my dog.png\n")
+
+    def test_the_picture_i_chose_stays(self):
+        (self.tmp / "cache/awww/0.12.1").mkdir(parents=True)
+        (self.tmp / "cache/awww/0.12.1/DP-1").touch()
+        self.assertEqual(self.picked(), "")
+
+    def test_an_empty_folder(self):
+        shutil.rmtree(self.folder)
+        self.assertEqual(self.picked(), "")
+
+
+class LockWallpaper(Qml):
+    def shown(self, **settings):
+        """The picture that the lock screen as shipped looks for, with these settings on top."""
+        target = self.config / "quicklock"
+        shutil.copytree(REPO / "quicklock", target, dirs_exist_ok=True)
+        shipped = json.loads((target / "quicklock.json").read_text())
+        (target / "quicklock.json").write_text(json.dumps({**shipped, **settings}))
+        (target / "shell.qml").write_text(
+            '''import QtQuick
+import Quickshell
+import qs.config
+
+ShellRoot {
+    // Asked for from the start, as it takes a moment to find.
+    readonly property string picture: Config.wallpaper
+
+    Timer {
+        interval: 700
+        running: true
+        onTriggered: {
+            console.log("SHOWN " + Config.wallpaper);
+            console.log("RESULT ok");
+            Qt.exit(0);
+        }
+    }
+}
+'''
+        )
+        return re.search(r"SHOWN (.*)$", self.launch(target / "shell.qml", QT_QPA_PLATFORM="offscreen"), re.M).group(1)
+
+    def test_the_one_of_the_desktop_until_there_is_another(self):
+        desktop, mine = self.home / "my desktop.jpg", self.home / "mine.jpg"
+        for picture in (desktop, mine):
+            picture.touch()
+        self.stub("awww", f'echo ": DP-1: 1920x1080, scale: 1, currently displaying: image: {desktop}"\necho ": DP-2: 1920x1080, scale: 1, currently displaying: image: /other.jpg"\n')
+        self.assertEqual(self.shown(), f"file://{desktop}")
+        self.assertEqual(self.shown(wallpaper="~/mine.jpg"), f"file://{mine}")
+        # What quicklock.json used to come with, a picture that only I have.
+        self.assertEqual(self.shown(wallpaper="~/Pictures/wallpapers/gone.png"), f"file://{desktop}")
+
+    def test_no_picture_anywhere(self):
+        self.stub("awww", 'echo ": DP-1: 1920x1080, scale: 1, currently displaying: color: 000000"\n')
+        self.assertEqual(self.shown(), "")
+
+
 class LoginAlone(Wayland):
     def test_the_login_screen_does_not_wake_the_portal(self):
         """On a session bus with a portal that only takes note of being started."""
