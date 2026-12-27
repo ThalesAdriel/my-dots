@@ -20,7 +20,8 @@ end
 
 local home = os.getenv("HOME")
 -- thp:never because a kernel with huge pages always on keeps 2 MB in RAM for every few KB the bar touches.
-local quickshell_env = "export MALLOC_CONF=narenas:2,background_thread:true,thp:never; f=/usr/share/glvnd/egl_vendor.d/10_nvidia.json; [ -e $f ] && ! ls -l /sys/class/drm/card[0-9]/device/driver /sys/class/drm/card[0-9][0-9]/device/driver 2>/dev/null | grep -qv '/nvidia$' && export __EGL_VENDOR_LIBRARY_FILENAMES=$f; "
+-- dirty_decay_ms because what a closed panel used otherwise only starts going back after ten seconds.
+local quickshell_env = "export MALLOC_CONF=narenas:2,background_thread:true,thp:never,dirty_decay_ms:1000; f=/usr/share/glvnd/egl_vendor.d/10_nvidia.json; [ -e $f ] && ! ls -l /sys/class/drm/card[0-9]/device/driver /sys/class/drm/card[0-9][0-9]/device/driver 2>/dev/null | grep -qv '/nvidia$' && export __EGL_VENDOR_LIBRARY_FILENAMES=$f; "
 local gsettings = "gsettings set org.gnome.desktop.interface"
 
 local settings = {

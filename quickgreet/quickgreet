@@ -22,8 +22,9 @@ export QT_QPA_PLATFORM=wayland
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export QT_ENABLE_HIGHDPI_SCALING=0
 export QT_LOGGING_RULES="${QT_LOGGING_RULES:-qt.qpa.*=false}"
-# Quickshell's jemalloc: two arenas and a background purge, so freed memory goes back instead of piling up.
-export MALLOC_CONF="${MALLOC_CONF:-narenas:2,background_thread:true}"
+# Quickshell's jemalloc: two arenas and a background purge, so freed memory goes back instead of piling up, and no
+# huge pages, which keep 2 MB in RAM for every few KB touched.
+export MALLOC_CONF="${MALLOC_CONF:-narenas:2,background_thread:true,thp:never}"
 
 # NVIDIA's EGL alone when it is the only GPU: glvnd would also load Mesa and its LLVM, unused.
 egl=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
