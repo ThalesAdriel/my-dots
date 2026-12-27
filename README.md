@@ -59,6 +59,7 @@ Or pass an option directly:
 | `Super + Tab` | Workspace overview |
 | `Super + V` / `Super + .` | Clipboard history / emoji picker |
 | `Super + Shift + S` | Screenshot of a region |
+| `Super + Shift + X` | Copy the text of a region |
 | `Super + I` | Settings |
 | `Super + M` | System menu |
 | `Super + L` | Lock the screen |
