@@ -120,6 +120,7 @@ MUTATIONS = [
     ("a key nobody listens to", "hypr/hyprland/keybinds.lua", 'bar("volume-mute")', 'bar("volume-off")', "test_keybinds.Keybinds.test_the_keys_of_the_bar_have_someone_listening"),
     ("volume keys swapped", "hypr/hyprland/keybinds.lua", 'RaiseVolume", bar("volume-up")', 'RaiseVolume", bar("volume-down")', "test_keybinds.Keybinds.test_the_keys_of_the_bar_have_someone_listening"),
     ("shortcut without a name in Settings", "qsbar/modules/settings/KeybindsPage.qml", '"region-edit"', '"region_edit"', "test_qml.ShortcutNames.test_every_shortcut_has_a_name"),
+    ("login screen wakes the portal", "quickgreet/quickgreet", "export QT_NO_XDG_DESKTOP_PORTAL=1\n", "", "test_qml.LoginAlone.test_the_login_screen_does_not_wake_the_portal"),
     ("tray order not saved", "qsbar/services/TrayLayout.qml", "        Settings.trayOrder = order;\n", "", "test_qml.TrayDrag.test_reorder_is_saved"),
     ("icon outside hidden with the tray", "qsbar/modules/TrayDrawer.qml", "root.expanded || trayEntry.outside", "root.expanded", "test_qml.TrayDrag.test_out_of_the_tray_and_back"),
     ("closed app loses its place", "qsbar/services/TrayLayout.qml", "Settings.trayOrder.concat(root", "[].concat(root", "test_qml.TrayDrag.test_a_closed_app_keeps_its_place"),

@@ -565,6 +565,37 @@ class ShortcutNames(Qml):
         self.assertEqual([name for name in names.values() if "(" in name and '"' in name], [])
 
 
+class LoginAlone(Wayland):
+    def test_the_login_screen_does_not_wake_the_portal(self):
+        """On a session bus with a portal that only takes note of being started."""
+        services = self.tmp / "services"
+        services.mkdir()
+        self.stub("portal", f'touch "{self.tmp}/woken"\n')
+        (services / "portal.service").write_text(f"[D-BUS Service]\nName=org.freedesktop.portal.Desktop\nExec={self.bin}/portal\n")
+        conf = self.tmp / "bus.conf"
+        conf.write_text(
+            f'''<busconfig><type>session</type><listen>unix:path={self.tmp}/bus</listen><servicedir>{services}</servicedir>
+<policy context="default"><allow send_destination="*"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>'''
+        )
+        bus = subprocess.Popen(["dbus-daemon", f"--config-file={conf}", "--nofork"], env=self.env())
+        self.addCleanup(self.stop, bus)
+        deadline = time.monotonic() + 10
+        while not (self.tmp / "bus").exists():
+            self.assertLess(time.monotonic(), deadline, "dbus-daemon did not start")
+            time.sleep(0.05)
+        env = self.env(QT_QUICK_BACKEND="software", XDG_CURRENT_DESKTOP="Hyprland", DBUS_SESSION_BUS_ADDRESS=f"unix:path={self.tmp}/bus", QUICKGREET_DIR=str(self.tmp / "greeter"), **self.wayland)
+        log = self.tmp / "greeter.log"
+        with open(log, "w") as out:
+            greeter = subprocess.Popen(["sh", str(REPO / "quickgreet/quickgreet"), "--no-color"], env=env, stdout=out, stderr=out)
+        self.addCleanup(self.stop, greeter)
+        while "Configuration Loaded" not in log.read_text():
+            self.assertLess(time.monotonic(), deadline + 20, log.read_text())
+            time.sleep(0.1)
+        time.sleep(1.5)
+        self.assertIsNone(greeter.poll(), log.read_text())
+        self.assertFalse((self.tmp / "woken").exists(), "the portal was started")
+
+
 class WallpaperFolder(Qml):
     def open(self, folder=""):
         target = self.tmp / "qsbar"

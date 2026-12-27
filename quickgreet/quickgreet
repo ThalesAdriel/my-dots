@@ -21,6 +21,8 @@ fi
 export QT_QPA_PLATFORM=wayland
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export QT_ENABLE_HIGHDPI_SCALING=0
+# Qt asks for the desktop portal as it starts, which would bring up GTK, PipeWire and the rest just to type a password.
+export QT_NO_XDG_DESKTOP_PORTAL=1
 export QT_LOGGING_RULES="${QT_LOGGING_RULES:-qt.qpa.*=false}"
 # Quickshell's jemalloc: two arenas and a background purge, so freed memory goes back instead of piling up, and no
 # huge pages, which keep 2 MB in RAM for every few KB touched.
