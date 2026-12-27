@@ -162,7 +162,7 @@ Scope {
 
                     // Holds the notification alive for as long as this toast exists.
                     RetainableLock {
-                        object: wrapper.modelData
+                        object: wrapper.modelData === Notifications.keyToast ? null : wrapper.modelData
                         locked: true
 
                         // The app withdrew it.
@@ -172,7 +172,19 @@ Scope {
                         }
                     }
 
+                    // New text gets the whole time again, as with a volume key held down.
+                    Connections {
+                        target: wrapper.modelData
+
+                        function onSummaryChanged(): void {
+                            if (expiry.running)
+                                expiry.restart();
+                        }
+                    }
+
                     Timer {
+                        id: expiry
+
                         interval: Math.max(wrapper.timeout, 1)
                         running: wrapper.timeout > 0 && !wrapper.closing && !hover.hovered
                         onTriggered: wrapper.finish(false)

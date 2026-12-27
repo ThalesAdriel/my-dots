@@ -190,17 +190,17 @@ Column {
             return { action: "System menu", category: "Apps & Launchers" };
         if (/cliphist/.test(expr))
             return { action: "Clipboard history", category: "Apps & Launchers" };
-        if (/emoji toggle/.test(expr))
+        if (/^bar\("emoji"\)$/.test(expr))
             return { action: "Emoji picker", category: "Apps & Launchers" };
         if (/hyprpicker/.test(expr))
             return { action: "Color picker (copy to clipboard)", category: "Apps & Launchers" };
-        if (/overview toggle/.test(expr))
+        if (/^bar\("overview"\)$/.test(expr))
             return { action: "Toggle workspace overview", category: "Apps & Launchers" };
-        if (/settings toggle/.test(expr))
+        if (/^bar\("settings"\)$/.test(expr))
             return { action: "Toggle settings", category: "Apps & Launchers" };
 
         // Screenshots & Power
-        if (/^shot\(\s*"region"\s*,\s*.*screenshot_edit\.sh/.test(expr))
+        if (/^shot\(\s*"region-edit"\s*\)$/.test(expr))
             return { action: "Screenshot region & edit", category: "Screenshots & Power" };
         if (/^shot\(\s*"region"\s*\)$/.test(expr))
             return { action: "Screenshot region", category: "Screenshots & Power" };
@@ -208,7 +208,7 @@ Column {
             return { action: "Screenshot active screen", category: "Screenshots & Power" };
         if (/^script\(\s*"screenshot_text\.sh"/.test(expr))
             return { action: "Copy the text of a region", category: "Screenshots & Power" };
-        if (/grim\s/.test(expr))
+        if (/^shot\(\s*"all"\s*\)$/.test(expr))
             return { action: "Screenshot all screens", category: "Screenshots & Power" };
         if (/^power\(\s*"lock"\s*\)$/.test(expr))
             return { action: "Lock screen", category: "Screenshots & Power" };
@@ -224,19 +224,19 @@ Column {
             return { action: "Increase brightness", category: "Media & Audio" };
         if (/brightness\.sh",\s*"--key-down"/.test(expr))
             return { action: "Decrease brightness", category: "Media & Audio" };
-        if (/volume_control\.sh",\s*"--inc"/.test(expr))
+        if (/^bar\("volume-up"\)$/.test(expr))
             return { action: "Increase volume", category: "Media & Audio" };
-        if (/volume_control\.sh",\s*"--dec"/.test(expr))
+        if (/^bar\("volume-down"\)$/.test(expr))
             return { action: "Decrease volume", category: "Media & Audio" };
-        if (/volume_control\.sh",\s*"--toggle-mic"/.test(expr))
+        if (/^bar\("microphone-mute"\)$/.test(expr))
             return { action: "Toggle microphone mute", category: "Media & Audio" };
-        if (/volume_control\.sh",\s*"--toggle"/.test(expr))
+        if (/^bar\("volume-mute"\)$/.test(expr))
             return { action: "Toggle mute", category: "Media & Audio" };
-        if (/media playPause/.test(expr))
+        if (/^bar\("media-play-pause"\)$/.test(expr))
             return { action: "Play / pause media", category: "Media & Audio" };
-        if (/media next/.test(expr))
+        if (/^bar\("media-next"\)$/.test(expr))
             return { action: "Next media track", category: "Media & Audio" };
-        if (/media previous/.test(expr))
+        if (/^bar\("media-previous"\)$/.test(expr))
             return { action: "Previous media track", category: "Media & Audio" };
 
         // Window Management

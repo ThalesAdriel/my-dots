@@ -724,7 +724,13 @@ Scope {
         }
     }
 
-    // What the Hyprland keybind talks to: qs ipc call overview toggle.
+    // What the Hyprland keybind talks to.
+    GlobalShortcut {
+        appid: "qsbar"
+        name: "overview"
+        onPressed: scope.toggle()
+    }
+
     IpcHandler {
         target: "overview"
 

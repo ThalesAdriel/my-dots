@@ -1,9 +1,13 @@
+import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
+import "root:/config"
+import "root:/services"
 
-// What the media and volume keys talk to, the same way the overview keybind already talks to the shell.
+// What the media and volume keys talk to.
 // One scope at the root rather than inside Bar, which Variants builds once per screen.
 Scope {
     id: root
@@ -12,6 +16,10 @@ Scope {
     readonly property real step: 0.05
     readonly property real maximum: 1.0
 
+    // A held key repeats up to 35 times a second, which would go from silent to the ceiling in half a second.
+    readonly property int stepInterval: 50
+    property double steppedAt: 0
+
     readonly property PwNode sink: Pipewire.defaultAudioSink
     readonly property PwNode source: Pipewire.defaultAudioSource
 
@@ -19,34 +27,65 @@ Scope {
         return node !== null && node.ready && node.audio !== null ? node.audio : null;
     }
 
-    // "42%", or "muted", which is the shape pamixer --get-volume-human answered in and what the notify wrapper still reads.
-    function describe(node: var): string {
-        const audio = root.audioOf(node);
-        if (audio === null)
-            return "";
-        if (audio.muted)
-            return "muted";
-        return Math.round(audio.volume * 100) + "%";
+    function showSink(audio: var): void {
+        const level = Math.round(audio.volume * 100);
+        if (audio.muted) {
+            Notifications.showKey("audio-volume-muted", "Volume: Muted");
+            return;
+        }
+
+        Notifications.showKey(level === 0 ? "audio-volume-muted" : level < 50 ? "audio-volume-low" : "audio-volume-high", "Volume: " + level + "%");
+        // One at a time, so a held key does not play over itself.
+        sound.running = true;
     }
 
-    // Raising the volume unmutes, which is what pamixer -u before every step was doing.
-    function nudge(node: var, steps: int): string {
+    // Changing the volume also unmutes.
+    function nudge(node: var, steps: int): void {
         const audio = root.audioOf(node);
-        if (audio === null)
-            return "";
+        if (audio === null || Date.now() - root.steppedAt < root.stepInterval)
+            return;
 
+        root.steppedAt = Date.now();
         audio.muted = false;
         audio.volume = Math.min(Math.max(audio.volume + steps * root.step, 0), root.maximum);
-        return root.describe(node);
+        root.showSink(audio);
     }
 
-    function toggleMute(node: var): string {
+    function toggleMute(node: var): void {
         const audio = root.audioOf(node);
         if (audio === null)
-            return "";
+            return;
 
         audio.muted = !audio.muted;
-        return root.describe(node);
+        root.showSink(audio);
+    }
+
+    function toggleMicrophone(node: var): void {
+        const audio = root.audioOf(node);
+        if (audio === null)
+            return;
+
+        audio.muted = !audio.muted;
+        if (audio.muted)
+            Notifications.showKey("microphone-sensitivity-muted", "Microphone: Muted");
+        else
+            Notifications.showKey("audio-input-microphone", "Microphone: " + Math.round(audio.volume * 100) + "%");
+    }
+
+    // canTogglePlaying and friends are the player saying whether it will listen.
+    function playPause(): void {
+        if (root.player && root.player.canTogglePlaying)
+            root.player.togglePlaying();
+    }
+
+    function next(): void {
+        if (root.player && root.player.canGoNext)
+            root.player.next();
+    }
+
+    function previous(): void {
+        if (root.player && root.player.canGoPrevious)
+            root.player.previous();
     }
 
     // The player the bar itself would be showing: whatever is playing, else the first one there is.
@@ -63,43 +102,64 @@ Scope {
         objects: [root.sink, root.source]
     }
 
-    IpcHandler {
-        target: "audio"
+    Process {
+        id: sound
 
-        function sinkUp(): string {
-            return root.nudge(root.sink, 1);
-        }
+        command: ["sh", Paths.home + "/.config/hypr/hyprland/scripts/sounds.sh", "--volume"]
+    }
 
-        function sinkDown(): string {
-            return root.nudge(root.sink, -1);
-        }
+    component Key: GlobalShortcut {
+        appid: "qsbar"
+    }
 
-        function sinkToggle(): string {
-            return root.toggleMute(root.sink);
-        }
+    Key {
+        name: "volume-up"
+        onPressed: root.nudge(root.sink, 1)
+    }
 
-        function sourceToggle(): string {
-            return root.toggleMute(root.source);
-        }
+    Key {
+        name: "volume-down"
+        onPressed: root.nudge(root.sink, -1)
+    }
+
+    Key {
+        name: "volume-mute"
+        onPressed: root.toggleMute(root.sink)
+    }
+
+    Key {
+        name: "microphone-mute"
+        onPressed: root.toggleMicrophone(root.source)
+    }
+
+    Key {
+        name: "media-play-pause"
+        onPressed: root.playPause()
+    }
+
+    Key {
+        name: "media-next"
+        onPressed: root.next()
+    }
+
+    Key {
+        name: "media-previous"
+        onPressed: root.previous()
     }
 
     IpcHandler {
         target: "media"
 
-        // canTogglePlaying and friends are the player saying whether it will listen.
         function playPause(): void {
-            if (root.player && root.player.canTogglePlaying)
-                root.player.togglePlaying();
+            root.playPause();
         }
 
         function next(): void {
-            if (root.player && root.player.canGoNext)
-                root.player.next();
+            root.next();
         }
 
         function previous(): void {
-            if (root.player && root.player.canGoPrevious)
-                root.player.previous();
+            root.previous();
         }
 
         // Every player the bar can see, what each will accept, and which one a key goes to (marked *).

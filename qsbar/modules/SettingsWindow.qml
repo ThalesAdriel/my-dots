@@ -928,15 +928,25 @@ Scope {
         }
     }
 
-    // What a Hyprland keybind talks to: qs ipc call settings toggle.
+    function toggle(): void {
+        if (scope.open && windowLoader.item.active)
+            scope.close();
+        else
+            scope.show();
+    }
+
+    // What the Hyprland keybind talks to.
+    GlobalShortcut {
+        appid: "qsbar"
+        name: "settings"
+        onPressed: scope.toggle()
+    }
+
     IpcHandler {
         target: "settings"
 
         function toggle(): void {
-            if (scope.open && windowLoader.item.active)
-                scope.close();
-            else
-                scope.show();
+            scope.toggle();
         }
 
         function open(): void {

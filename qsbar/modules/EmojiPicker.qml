@@ -131,6 +131,12 @@ Scope {
         }
     }
 
+    GlobalShortcut {
+        appid: "qsbar"
+        name: "emoji"
+        onPressed: scope.togglePicker()
+    }
+
     IpcHandler {
         target: "emoji"
 

@@ -132,6 +132,14 @@ Singleton {
             root.pushPopup(notification);
     }
 
+    // The toast of a key, like the volume. It never goes through the bus, so it does not count as a notification either.
+    function showKey(icon: string, summary: string): void {
+        keyToast.appIcon = icon;
+        keyToast.summary = summary;
+        if (root.shouldPopup())
+            root.pushPopup(keyToast);
+    }
+
     // Only the arrival time.
     function forget(notification: var): void {
         if (!notification)
@@ -376,6 +384,22 @@ Singleton {
         // Only the age labels read this, and they are only on screen when there is something in the list.
         enabled: root.count > 0
         precision: SystemClock.Minutes
+    }
+
+    // Has what the cards read from a notification, and is always the same one, so a held key only changes its text.
+    readonly property QtObject keyToast: QtObject {
+        property string appIcon: ""
+        property string summary: ""
+        readonly property string body: ""
+        readonly property string image: ""
+        readonly property string appName: ""
+        readonly property string desktopEntry: ""
+        readonly property var actions: []
+        readonly property int urgency: NotificationUrgency.Low
+        readonly property int expireTimeout: -1
+
+        function dismiss(): void {
+        }
     }
 
     // One watcher per tracked notification.

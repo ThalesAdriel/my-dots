@@ -1,4 +1,4 @@
--- Loads keybinds.lua with a fake `hl` and prints "combo<TAB>command" for every bind that runs a command.
+-- Loads keybinds.lua with a fake `hl` and prints "combo<TAB>command" for every bind that runs a command, or the shortcut of the bar it presses.
 local function dispatcher()
 	return setmetatable({}, {
 		__index = dispatcher,
@@ -12,6 +12,9 @@ hl = {
 	dsp = setmetatable({
 		exec_cmd = function(command)
 			return { command = command }
+		end,
+		global = function(name)
+			return { command = "global " .. name }
 		end,
 	}, { __index = dispatcher }),
 	bind = function(combo, action)

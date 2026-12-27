@@ -1,6 +1,5 @@
 local home = os.getenv("HOME")
 local scripts = home .. "/.config/hypr/hyprland/scripts"
-local qsbar = "qs ipc -p " .. home .. "/.config/qsbar/shell.qml call"
 local terminals = "'kitty -1' 'foot' 'alacritty' 'wezterm' 'konsole'"
 local browsers = "'flatpak run io.gitlab.librewolf-community' 'librewolf' 'firefox' 'chromium'"
 local notes = "'flatpak run md.obsidian.Obsidian --ozone-platform=x11' 'obsidian'"
@@ -36,6 +35,11 @@ local function menu(name, args)
 	return launcher(script_path(name, args))
 end
 
+-- Straight to a GlobalShortcut in qsbar, with no process to start for every press.
+local function bar(name)
+	return hl.dsp.global("qsbar:" .. name)
+end
+
 local function power(action)
 	return script("power.sh", action)
 end
@@ -61,11 +65,11 @@ hl.bind(super("O"), script("launch_first_available.sh", notes))
 hl.bind(super("M"), menu("fuzzel-sysmenu.sh"))
 
 hl.bind(super("V"), launcher("cliphist list | fuzzel --dmenu | cliphist decode | wl-copy"))
-hl.bind(super("PERIOD"), run(qsbar .. " emoji toggle"))
+hl.bind(super("PERIOD"), bar("emoji"))
 hl.bind(super("A"), menu("audio_output_switch.sh"))
 hl.bind(super("SHIFT + A"), run("hyprpicker --autocopy"))
-hl.bind(super("TAB"), run(qsbar .. " overview toggle"))
-hl.bind(super("I"), run(qsbar .. " settings toggle"))
+hl.bind(super("TAB"), bar("overview"))
+hl.bind(super("I"), bar("settings"))
 
 hl.bind(super("SHIFT + S"), shot("region"))
 hl.bind(super("SHIFT + E"), shot("region-edit"))
@@ -75,20 +79,20 @@ hl.bind("CTRL + Print", shot("all"), locked)
 
 hl.bind("XF86MonBrightnessUp", script("brightness.sh", "--key-up"), locked_repeat)
 hl.bind("XF86MonBrightnessDown", script("brightness.sh", "--key-down"), locked_repeat)
-hl.bind("XF86AudioRaiseVolume", script("volume_control.sh", "--inc"), locked_repeat)
-hl.bind("XF86AudioLowerVolume", script("volume_control.sh", "--dec"), locked_repeat)
-hl.bind("XF86AudioMute", script("volume_control.sh", "--toggle"), locked)
-hl.bind("XF86AudioMicMute", script("volume_control.sh", "--toggle-mic"), locked)
-hl.bind(super("SHIFT + M"), script("volume_control.sh", "--toggle"), locked)
-hl.bind(super("ALT + M"), script("volume_control.sh", "--toggle"), locked)
+hl.bind("XF86AudioRaiseVolume", bar("volume-up"), locked_repeat)
+hl.bind("XF86AudioLowerVolume", bar("volume-down"), locked_repeat)
+hl.bind("XF86AudioMute", bar("volume-mute"), locked)
+hl.bind("XF86AudioMicMute", bar("microphone-mute"), locked)
+hl.bind(super("SHIFT + M"), bar("volume-mute"), locked)
+hl.bind(super("ALT + M"), bar("volume-mute"), locked)
 
-hl.bind(super("SHIFT + P"), run(qsbar .. " media playPause"), locked)
-hl.bind(super("SHIFT + N"), run(qsbar .. " media next"), locked)
-hl.bind(super("SHIFT + B"), run(qsbar .. " media previous"), locked)
-hl.bind("XF86AudioPlay", run(qsbar .. " media playPause"), locked)
-hl.bind("XF86AudioPause", run(qsbar .. " media playPause"), locked)
-hl.bind("XF86AudioNext", run(qsbar .. " media next"), locked)
-hl.bind("XF86AudioPrev", run(qsbar .. " media previous"), locked)
+hl.bind(super("SHIFT + P"), bar("media-play-pause"), locked)
+hl.bind(super("SHIFT + N"), bar("media-next"), locked)
+hl.bind(super("SHIFT + B"), bar("media-previous"), locked)
+hl.bind("XF86AudioPlay", bar("media-play-pause"), locked)
+hl.bind("XF86AudioPause", bar("media-play-pause"), locked)
+hl.bind("XF86AudioNext", bar("media-next"), locked)
+hl.bind("XF86AudioPrev", bar("media-previous"), locked)
 
 hl.bind(super("Q"), hl.dsp.window.close())
 hl.bind(super("SHIFT + ALT + Q"), run("hyprctl kill"))

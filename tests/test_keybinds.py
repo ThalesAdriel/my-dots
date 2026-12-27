@@ -83,6 +83,13 @@ echo "fake,backlight,$level,$level%,100"
                 self.run_ok(["sh", "-c", self.binds["SUPER + L"]])
                 self.assertEqual(log.read_text(), expected)
 
+    def test_the_keys_of_the_bar_have_someone_listening(self):
+        pressed = {command.removeprefix("global qsbar:") for command in self.binds.values() if command.startswith("global ")}
+        listening = [name for file in (REPO / "qsbar").rglob("*.qml") for name in re.findall(r"(?:GlobalShortcut|Key) \{\n(?:\s+appid: \"qsbar\"\n)?\s+name: \"([\w-]+)\"", file.read_text())]
+        self.assertEqual(sorted(pressed), sorted(listening))
+        self.assertEqual(self.binds["XF86AudioRaiseVolume"], "global qsbar:volume-up")
+        self.assertEqual(self.binds["XF86AudioLowerVolume"], "global qsbar:volume-down")
+
     def test_no_combo_is_bound_twice(self):
         combos = [combo.lower().replace(" ", "") for combo, _ in self.pairs]
         self.assertGreater(len(combos), 50)

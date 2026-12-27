@@ -520,6 +520,51 @@ case "$3" in *por.trained*|*jpn*) ;; *) exit 22 ;; esac
         self.assertEqual(self.files(), [])
 
 
+class VolumeKeys(Wayland):
+    """The keys on a fake output at 52 %, muted. For each press: volume, muted, the toasts with their icon and how many notifications there are."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("hypr/hyprland/scripts/sounds.sh", f'echo "$@" >> "{self.tmp}/played"\n')
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target)
+        shutil.copy(REPO / "tests/qml/KeysTest.qml", target / "shell.qml")
+        output = self.launch(target / "shell.qml", **self.wayland)
+        self.assertNotRegex(output, r"(Type|Range|Reference)Error|retainable")
+        self.said = {name: rest.split(";") for name, rest in re.findall(r"STATE (\w+);(.*)$", output, re.M)}
+
+    def test_presses(self):
+        low, high, off = "f027", "f028", "f026"
+        for name, expected in (
+            ("up", ["57", "false", f"Volume: 57% {high}", "0"]),
+            # 30 at once, as with the key held: one step.
+            ("held", ["62", "false", f"Volume: 62% {high}", "0"]),
+            ("ceiling", ["100", "false", f"Volume: 100% {high}", "0"]),
+            ("floor", ["0", "false", f"Volume: 0% {off}", "0"]),
+            ("mute", ["0", "true", f"Volume: Muted {off}", "0"]),
+            ("microphone", ["0", "false", "Microphone: 0% f130", "0"]),
+            ("nothing", ["0", "false", "Microphone: 0% f130", "0"]),
+            ("quiet", ["5", "false", "", "0"]),
+        ):
+            with self.subTest(press=name):
+                self.assertEqual(self.said[name], expected)
+        self.assertTrue((self.tmp / "played").exists(), "no sound")
+        self.assertIn("--volume\n", (self.tmp / "played").read_text())
+
+
+class ShortcutNames(Qml):
+    def test_every_shortcut_has_a_name(self):
+        shutil.copytree(REPO / "hypr", self.config / "hypr")
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target)
+        shutil.copy(REPO / "tests/qml/ShortcutsTest.qml", target / "shell.qml")
+        output = self.launch(target / "shell.qml", QT_QPA_PLATFORM="offscreen")
+        names = dict(re.findall(r"SHORTCUT (.*?)=(.*)$", output, re.M))
+        self.assertEqual(names["Volume Up"], "Increase volume")
+        self.assertEqual(names["Super + I"], "Toggle settings")
+        self.assertEqual([name for name in names.values() if "(" in name and '"' in name], [])
+
+
 class WallpaperFolder(Qml):
     def open(self, folder=""):
         target = self.tmp / "qsbar"
