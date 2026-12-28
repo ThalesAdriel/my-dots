@@ -540,6 +540,9 @@ class VolumeKeys(Wayland):
             # 30 at once, as with the key held: one step.
             ("held", ["62", "false", f"Volume: 62% {high}", "0"]),
             ("ceiling", ["100", "false", f"Volume: 100% {high}", "0"]),
+            # Set on the panel, which goes past the ceiling of the keys.
+            ("above", ["120", "false", f"Volume: 120% {high}", "0"]),
+            ("below", ["115", "false", f"Volume: 115% {high}", "0"]),
             ("floor", ["0", "false", f"Volume: 0% {off}", "0"]),
             ("mute", ["0", "true", f"Volume: Muted {off}", "0"]),
             ("microphone", ["0", "false", "Microphone: 0% f130", "0"]),

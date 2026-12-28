@@ -12,7 +12,7 @@ import "root:/services"
 Scope {
     id: root
 
-    // Five percent a press, and a ceiling of one.
+    // Five percent a press, and a ceiling of one. The panel goes past it, and up there a press only does not go further.
     readonly property real step: 0.05
     readonly property real maximum: 1.0
 
@@ -47,7 +47,7 @@ Scope {
 
         root.steppedAt = Date.now();
         audio.muted = false;
-        audio.volume = Math.min(Math.max(audio.volume + steps * root.step, 0), root.maximum);
+        audio.volume = Math.min(Math.max(audio.volume + steps * root.step, 0), Math.max(root.maximum, audio.volume));
         root.showSink(audio);
     }
 

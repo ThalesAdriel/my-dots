@@ -113,6 +113,7 @@ MUTATIONS = [
     ("second download forgotten", "qsbar/services/Ocr.qml", "            Qt.callLater(root.next);\n", "", "test_qml.TextLanguages.test_two_at_once"),
     ("removed but still on", "qsbar/services/Ocr.qml", "        root.setOn(code, false);\n", "", "test_qml.TextLanguages.test_download_and_remove"),
     ("held volume key goes straight to the ceiling", "qsbar/modules/MediaKeys.qml", " || Date.now() - root.steppedAt < root.stepInterval", "", "test_qml.VolumeKeys.test_presses"),
+    ("volume up lowers what the panel set", "qsbar/modules/MediaKeys.qml", "Math.max(root.maximum, audio.volume)", "root.maximum", "test_qml.VolumeKeys.test_presses"),
     ("volume key leaves it muted", "qsbar/modules/MediaKeys.qml", "        audio.muted = false;\n", "", "test_qml.VolumeKeys.test_presses"),
     ("volume key on no output", "qsbar/modules/MediaKeys.qml", "if (audio === null || Date.now()", "if (Date.now()", "test_qml.VolumeKeys.test_presses"),
     ("volume toast in Do Not Disturb", "qsbar/services/Notifications.qml", "        if (root.shouldPopup())\n            root.pushPopup(keyToast);", "        root.pushPopup(keyToast);", "test_qml.VolumeKeys.test_presses"),

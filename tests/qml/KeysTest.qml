@@ -51,6 +51,15 @@ ShellRoot {
                     root.tell("ceiling");
                 },
                 () => {
+                    root.output.audio.volume = 1.2;
+                    keys.nudge(root.output, 1);
+                    root.tell("above");
+                },
+                () => {
+                    keys.nudge(root.output, -1);
+                    root.tell("below");
+                },
+                () => {
                     root.output.audio.volume = 0.03;
                     keys.nudge(root.output, -1);
                     root.tell("floor");
