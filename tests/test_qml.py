@@ -78,7 +78,6 @@ class BrightnessOption(Qml):
         super().setUp()
         self.input = self.config / "hypr/hyprland/input.lua"
         self.input.parent.mkdir(parents=True)
-        shutil.copytree(REPO / "hypr/hyprland/scripts", self.input.parent / "scripts")
 
     def act(self, action):
         target = self.tmp / "qsbar"
@@ -92,21 +91,12 @@ class BrightnessOption(Qml):
         self.assertTrue(self.input.is_file(), "input.lua was not written")
         return json.loads(re.search(r"^-- qsbar-input: (.*)$", self.input.read_text(), re.M).group(1))
 
-    def key_up(self):
-        self.stub("brightnessctl", f'echo "$3" > "{self.tmp}/asked"\necho "fake,backlight,1,1%,1"\n')
-        self.stub("notify-send", "echo 1\n")
-        self.run_ok([str(self.input.parent / "scripts/brightness.sh"), "--key-up"])
-        return (self.tmp / "asked").read_text().strip()
-
-    def test_toggle_is_saved_and_reaches_the_key(self):
-        self.assertEqual(self.key_up(), "10%+")
+    def test_toggle_is_saved_and_read_back(self):
         self.assertEqual(self.act("toggle"), ("false", "true"))
         self.assertIs(self.saved()["invert_brightness_keys"], True)
-        self.assertEqual(self.key_up(), "10%-")
-        # A new qsbar reads it back, and the same click turns it off.
+        # A new qsbar reads it, and the same click turns it off.
         self.assertEqual(self.act("toggle"), ("true", "false"))
         self.assertIs(self.saved()["invert_brightness_keys"], False)
-        self.assertEqual(self.key_up(), "10%+")
 
     def test_restore_defaults_turns_it_off(self):
         self.act("toggle")
@@ -613,6 +603,119 @@ class VolumeKeys(Wayland):
                 self.assertEqual(self.said[name], expected)
         self.assertTrue((self.tmp / "played").exists(), "no sound")
         self.assertIn("--volume\n", (self.tmp / "played").read_text())
+
+
+class BrightnessKeys(Wayland):
+    """The keys and one slider, on the backlight of a laptop and a monitor that counts to 50. For each step: the level of each screen, the toast and what is wrong."""
+
+    def setUp(self):
+        super().setUp()
+        self.asked = self.tmp / "asked"
+        self.asked.touch()
+        self.light = self.tmp / "backlight"
+        self.monitor = self.tmp / "monitor"
+        self.stub("brightnessctl", f"""echo "brightnessctl $*" >> "{self.asked}"
+[ -e "{self.light}" ] || exit 1
+[ "$4" != set ] || echo "${{5%\\%}}" > "{self.light}"
+echo "intel_backlight,backlight,100,$(cat "{self.light}")%,200"
+""")
+        self.stub("ddcutil", f"""echo "ddcutil $*" >> "{self.asked}"
+case "$*" in
+"detect --terse") cat "{self.tmp}/monitors" ;;
+"--bus 4 --terse getvcp 10" | "--bus 4 --skip-ddc-checks --terse getvcp 10") echo "VCP 10 C $(cat "{self.monitor}") 50" ;;
+"--bus 4 --skip-ddc-checks --noverify setvcp 10 "*) sleep 0.2; echo "$7" > "{self.monitor}" ;;
+"--bus 7 --terse getvcp 10") echo "VCP 10 ERR" ;;
+*) exit 1 ;;
+esac
+""")
+        (self.tmp / "monitors").write_text("""Invalid display
+   I2C bus:          /dev/i2c-2
+   DRM_connector:    card1-eDP-1
+   Monitor:          BOE:NE140:
+
+Display 1
+   I2C bus:          /dev/i2c-4
+   DRM_connector:    card1-DP-3
+   Monitor:          AOC:24G2W1G3-:QQLN8XA000009
+
+Display 2
+   I2C bus:          /dev/i2c-7
+   DRM_connector:    card1-HDMI-A-1
+   Monitor:          XYZ:Projector:1
+""")
+        (self.tmp / "i2c-4").touch()
+
+    def use(self, *steps, light="50", monitor="20", swaps=(), **settings):
+        for file, level in ((self.light, light), (self.monitor, monitor)):
+            file.unlink(missing_ok=True)
+            if level is not None:
+                file.write_text(level + "\n")
+        target = self.copy("BrightnessTest.qml", **settings)
+        service = target / "services/Brightness.qml"
+        for old, new in (("/dev/i2c-*", f"{self.tmp}/i2c-*"), *swaps):
+            self.swap(service, old, new)
+        output = self.launch(target / "shell.qml", TEST_STEPS=" ".join(steps), TEST_MONITOR=str(self.monitor), **self.wayland)
+        self.assertNotRegex(output, r"(Type|Range|Reference)Error")
+        return [tuple(state.split(";")[1:]) for state in re.findall(r"STATE (.*)$", output, re.M)]
+
+    def test_the_keys_move_both(self):
+        start, up, held = self.use("up", "hold")
+        self.assertEqual(start, ("Built-in display=50 24G2W1G3=40", "", ""))
+        self.assertEqual(up, ("Built-in display=60 24G2W1G3=50", "Brightness: 60%", ""))
+        # 30 at once, as with the key held: one step.
+        self.assertEqual(held[0], "Built-in display=50 24G2W1G3=40")
+        self.assertEqual((self.light.read_text(), self.monitor.read_text()), ("50\n", "20\n"))
+
+    def test_from_the_bottom_and_back(self):
+        states = self.use("down", "up", light="5", monitor="2")
+        self.assertEqual([state[0] for state in states], ["Built-in display=5 24G2W1G3=4", "Built-in display=1 24G2W1G3=1", "Built-in display=10 24G2W1G3=10"])
+
+    def test_the_slider_moves_only_its_screen(self):
+        self.assertEqual(self.use("drag:37")[-1][0], "Built-in display=50 24G2W1G3=37")
+        sets = [line for line in self.asked.read_text().splitlines() if "setvcp" in line]
+        # The values in between are not worth the time of a monitor.
+        self.assertEqual(sets, ["ddcutil --bus 4 --skip-ddc-checks --noverify setvcp 10 19"])
+
+    def test_swapped_keys_from_the_first_press(self):
+        self.write("hypr/hyprland/input.lua", '-- qsbar-input: {"kb_layout":"br","invert_brightness_keys":true}\n')
+        self.assertEqual(self.use("up")[-1][0], "Built-in display=40 24G2W1G3=30")
+
+    def test_swapping_them_in_settings_counts_at_once(self):
+        for there in (False, True):
+            with self.subTest(there=there):
+                file = self.config / "hypr/hyprland/input.lua"
+                shutil.rmtree(file.parent, ignore_errors=True)
+                file.parent.mkdir(parents=True)
+                if there:
+                    file.write_text('-- qsbar-input: {"kb_layout":"br"}\n')
+                states = self.use("up", "swap", "up", "swap", "up")
+                self.assertEqual([state[0].split()[1] for state in states], ["display=50", "display=60", "display=60", "display=50", "display=50", "display=60"])
+
+    def test_buttons_of_the_monitor(self):
+        states = self.use("knob:45", "open")
+        self.assertEqual([state[0].split()[-1] for state in states], ["24G2W1G3=40", "24G2W1G3=40", "24G2W1G3=90"])
+
+    def test_a_laptop_alone_does_not_look_for_monitors(self):
+        states = self.use("up", swaps=(("^(eDP|", "^(HEADLESS|eDP|"),))
+        self.assertEqual(states[-1], ("Built-in display=60", "Brightness: 60%", ""))
+        self.assertNotIn("ddcutil", self.asked.read_text())
+
+    def test_monitors_that_cannot_be_dimmed(self):
+        (self.tmp / "monitors").write_text("Display 1\n   I2C bus:          /dev/i2c-7\n   Monitor:          XYZ:Projector:1\n")
+        for name, swaps, problem in (
+            ("silent", (), "silent"),
+            ("missing", (("command -v ddcutil", "command -v ddcutil-is-not-here"),), "missing"),
+            ("restart", ((f"{self.tmp}/i2c-*", f"{self.tmp}/no-i2c-*"),), "restart"),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.use(swaps=swaps)[0], ("Built-in display=50", "", problem))
+                # Without a backlight either, the picture is all there is.
+                self.assertEqual(self.use(light=None, swaps=swaps, gammaBrightness=70)[0], ("Picture=70", "", problem))
+
+    def test_the_picture_goes_back_to_normal_once_the_light_changes(self):
+        self.stub("hyprctl", f'echo "hyprctl $*" >> "{self.asked}"\n')
+        self.assertEqual(self.use("up", light=None, gammaBrightness=70)[-1][0], "24G2W1G3=50")
+        self.assertIn("hyprctl hyprsunset gamma 100\n", self.asked.read_text())
 
 
 class ShortcutNames(Qml):

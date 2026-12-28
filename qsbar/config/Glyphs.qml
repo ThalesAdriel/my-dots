@@ -64,6 +64,7 @@ Singleton {
     readonly property string palette: ""
     readonly property string windowMaximize: ""
     readonly property string sliders: ""
+    readonly property string laptop: "\uf109"
     readonly property string desktop: ""
     readonly property string apps: ""
     // The file browser under a path field.

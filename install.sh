@@ -35,6 +35,7 @@ APPS="
 adw-gtk-theme
 awww
 cliphist
+ddcutil
 eza
 fastfetch
 fish

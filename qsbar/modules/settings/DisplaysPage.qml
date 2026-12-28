@@ -33,6 +33,18 @@ Column {
         onPicked: value => displaysPage.tab = value
     }
 
+    PanelMessage {
+        readonly property var reasons: ({
+                missing: "The brightness of a monitor needs ddcutil. Run: sudo pacman -S ddcutil, and restart the computer.",
+                restart: "Restart the computer to be able to change the brightness of the monitor.",
+                silent: "The monitor does not let its brightness be changed from here. Some have an option for it in their own menu, called DDC/CI."
+            })
+
+        width: parent.width
+        visible: Brightness.problem !== "" && !SettingsContext.searching && displaysPage.tab === "monitors"
+        text: reasons[Brightness.problem] || ""
+    }
+
     Loader {
         width: parent.width
         active: !SettingsContext.searching && displaysPage.tab === "monitors"

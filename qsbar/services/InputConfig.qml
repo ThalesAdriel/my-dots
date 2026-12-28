@@ -36,7 +36,7 @@ Singleton {
     property string kbLayout: root.defaults.kb_layout
     property string kbVariant: root.defaults.kb_variant
     property bool numlockByDefault: root.defaults.numlock_by_default
-    // Read by hypr/hyprland/scripts/brightness.sh on every key press, not by Hyprland.
+    // For the keys in MediaKeys, not for Hyprland.
     property bool invertBrightnessKeys: root.defaults.invert_brightness_keys
     property int repeatDelay: root.defaults.repeat_delay
     property int repeatRate: root.defaults.repeat_rate

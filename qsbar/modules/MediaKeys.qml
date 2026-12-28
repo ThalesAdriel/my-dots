@@ -7,7 +7,7 @@ import Quickshell.Services.Pipewire
 import "root:/config"
 import "root:/services"
 
-// What the media and volume keys talk to.
+// What the media, volume and brightness keys talk to.
 // One scope at the root rather than inside Bar, which Variants builds once per screen.
 Scope {
     id: root
@@ -18,7 +18,16 @@ Scope {
 
     // A held key repeats up to 35 times a second, which would go from silent to the ceiling in half a second.
     readonly property int stepInterval: 50
+
+    // The brightness goes ten at a time.
+    readonly property int dimInterval: 100
     property double steppedAt: 0
+
+    // Looked for before the first press.
+    readonly property var screens: Brightness.screens
+
+    // Some laptops report the two brightness keys swapped, which Settings -> Keyboard undoes.
+    property bool brightnessInverted: false
 
     readonly property PwNode sink: Pipewire.defaultAudioSink
     readonly property PwNode source: Pipewire.defaultAudioSource
@@ -72,6 +81,15 @@ Scope {
             Notifications.showKey("audio-input-microphone", "Microphone: " + Math.round(audio.volume * 100) + "%");
     }
 
+    function dim(direction: int): void {
+        if (root.screens.length === 0 || Date.now() - root.steppedAt < root.dimInterval)
+            return;
+
+        root.steppedAt = Date.now();
+        Brightness.step(root.brightnessInverted ? -direction : direction);
+        Notifications.showKey("display-brightness", "Brightness: " + root.screens[0].level + "%");
+    }
+
     // canTogglePlaying and friends are the player saying whether it will listen.
     function playPause(): void {
         if (root.player && root.player.canTogglePlaying)
@@ -96,6 +114,18 @@ Scope {
                 return candidate;
         }
         return players.length > 0 ? players[0] : null;
+    }
+
+    // The one line of it that matters here. All of InputConfig would have to be ready before the bar opens.
+    FileView {
+        id: inputFile
+
+        path: (Quickshell.env("XDG_CONFIG_HOME") || Paths.home + "/.config") + "/hypr/hyprland/input.lua"
+        watchChanges: true
+        printErrors: false
+
+        onFileChanged: inputFile.reload()
+        onLoaded: root.brightnessInverted = /^-- qsbar-input:.*"invert_brightness_keys":true/m.test(inputFile.text())
     }
 
     PwObjectTracker {
@@ -130,6 +160,16 @@ Scope {
     Key {
         name: "microphone-mute"
         onPressed: root.toggleMicrophone(root.source)
+    }
+
+    Key {
+        name: "brightness-up"
+        onPressed: root.dim(1)
+    }
+
+    Key {
+        name: "brightness-down"
+        onPressed: root.dim(-1)
     }
 
     Key {

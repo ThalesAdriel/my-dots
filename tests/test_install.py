@@ -298,7 +298,7 @@ class Config(InstallTest):
 
     def test_only_scripts_are_executable(self):
         self.install("--config")
-        for path in ("quicklock/quicklock", "quickgreet/quickgreet", "hypr/hyprland/scripts/brightness.sh"):
+        for path in ("quicklock/quicklock", "quickgreet/quickgreet", "hypr/hyprland/scripts/power.sh"):
             self.assertEqual((self.config / path).stat().st_mode & 0o777, 0o755, path)
         for path in ("starship.toml", "pavucontrol.ini", "qsbar/shell.qml"):
             self.assertEqual((self.config / path).stat().st_mode & 0o777, 0o644, path)
@@ -469,9 +469,9 @@ class Restore(InstallTest):
         return {str(p.relative_to(root)): (p.read_bytes(), p.stat().st_mode) for p in root.rglob("*") if p.is_file()}
 
     def check_it_undoes(self, mode):
-        mine = PERSONAL + PRESERVED + STALE + ["kitty/kitty.conf", "hypr/hyprland/scripts/brightness.sh"]
+        mine = PERSONAL + PRESERVED + STALE + ["kitty/kitty.conf", "hypr/hyprland/scripts/power.sh"]
         self.fill(mine)
-        (self.config / "hypr/hyprland/scripts/brightness.sh").chmod(0o755)
+        (self.config / "hypr/hyprland/scripts/power.sh").chmod(0o755)
         before = self.files(self.config)
         self.install(mode)
         installed = self.files(self.config)

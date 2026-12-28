@@ -14,10 +14,6 @@ BarPopup {
 
     alignRight: true
 
-    // The brightness row is left out entirely on a machine with no backlight.
-    readonly property int brightnessRowHeight: Brightness.available ? 28 : 0
-    readonly property int brightnessRowMargin: root.brightnessRowHeight > 0 ? 10 : 0
-
     // Night light can be hidden from Control Center in Bar settings.
     readonly property int nightLightRowHeight: Settings.showNightLight ? 28 : 0
     readonly property int nightLightRowMargin: root.nightLightRowHeight > 0 ? 10 : 0
@@ -26,9 +22,9 @@ BarPopup {
     readonly property int powerRowHeight: Settings.showPowerProfiles && PowerProfiles.available && PowerProfiles.profiles.length > 0 ? 28 : 0
     readonly property int powerRowMargin: root.powerRowHeight > 0 ? 10 : 0
 
-    readonly property bool hasQuickControls: root.brightnessRowHeight > 0 || root.nightLightRowHeight > 0 || root.powerRowHeight > 0
+    readonly property bool hasQuickControls: Brightness.available || root.nightLightRowHeight > 0 || root.powerRowHeight > 0
 
-    // brightnessctl is only worth re-reading while the slider that shows it is on screen and the brightness keys could be moving it underneath.
+    // Only worth reading while the sliders that show it are on screen.
     onSettledChanged: Brightness.watching = root.settled
 
     onShownChanged: {
@@ -221,50 +217,69 @@ BarPopup {
                 anchors.margins: 12
                 spacing: 10
 
-                Item {
-                    id: brightnessRow
+                // One per screen, and none on a machine that cannot dim anything.
+                Repeater {
+                    model: Brightness.screens
 
-                    width: parent.width
-                    visible: root.brightnessRowHeight > 0
-                    height: root.brightnessRowHeight
+                    delegate: Item {
+                        id: brightnessRow
 
-                    IconText {
-                        id: brightnessIcon
+                        required property var modelData
 
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
+                        width: controlsColumn.width
+                        height: 28
 
-                        fillBarHeight: false
-                        width: 32
-                        text: Glyphs.sun
-                        color: Theme.textSecondary
-                    }
+                        // The sun says enough until there are two of them.
+                        IconText {
+                            id: brightnessIcon
 
-                    LevelSlider {
-                        anchors.left: brightnessIcon.right
-                        anchors.leftMargin: 10
-                        anchors.right: brightnessValue.left
-                        anchors.rightMargin: 10
-                        anchors.verticalCenter: parent.verticalCenter
+                            readonly property bool several: Brightness.screens.length > 1
+                            readonly property string tooltip: brightnessIcon.several ? brightnessRow.modelData.label : ""
 
-                        maximum: 100
-                        value: Brightness.level
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
 
-                        onMoved: newValue => Brightness.set(newValue)
-                    }
+                            fillBarHeight: false
+                            width: 32
+                            text: !brightnessIcon.several ? Glyphs.sun : brightnessRow.modelData.kind === "backlight" ? Glyphs.laptop : Glyphs.desktop
+                            color: Theme.textSecondary
 
-                    Text {
-                        id: brightnessValue
+                            HoverHandler {
+                                onHoveredChanged: {
+                                    if (hovered)
+                                        root.hoveredAction = brightnessIcon;
+                                    else if (root.hoveredAction === brightnessIcon)
+                                        root.hoveredAction = null;
+                                }
+                            }
+                        }
 
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
+                        LevelSlider {
+                            anchors.left: brightnessIcon.right
+                            anchors.leftMargin: 10
+                            anchors.right: brightnessValue.left
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
 
-                        width: 42
-                        horizontalAlignment: Text.AlignRight
-                        text: Brightness.level + "%"
-                        color: Theme.textSecondary
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Theme.fontSizeSmall
+                            maximum: 100
+                            value: brightnessRow.modelData.level
+
+                            onMoved: newValue => brightnessRow.modelData.set(newValue)
+                        }
+
+                        Text {
+                            id: brightnessValue
+
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            width: 42
+                            horizontalAlignment: Text.AlignRight
+                            text: brightnessRow.modelData.level + "%"
+                            color: Theme.textSecondary
+                            font.family: Theme.monoFamily
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
                     }
                 }
 
