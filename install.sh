@@ -316,12 +316,20 @@ mark_executables() {
         done
 }
 
+bar_pid() {
+    qs list -p "$CONFIG_DIR/qsbar/shell.qml" --any-display 2>/dev/null | sed -n 's/^  Process ID: //p'
+}
+
 # True when the bar was open and is not anymore: the next one has to find the notifications and the tray free.
+# Not with qs kill, which makes it crash on the way out, and a bar that crashes opens itself again.
 stop_bar() {
     [ -x "$CONFIG_DIR/qsbar/qsbar" ] || return 1
-    qs kill -p "$CONFIG_DIR/qsbar/shell.qml" --any-display >/dev/null 2>&1 || return 1
+    bar=$(bar_pid)
+    [ -n "$bar" ] || return 1
+    # shellcheck disable=SC2086
+    kill $bar 2>/dev/null || return 1
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-        qs list -p "$CONFIG_DIR/qsbar/shell.qml" --any-display 2>/dev/null | grep -q '^Instance' || break
+        [ -n "$(bar_pid)" ] || break
         sleep 0.1
     done
 }

@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import unittest
 from pathlib import Path
 
@@ -196,6 +197,22 @@ class Config(InstallTest):
             self.assertFalse((self.config / name).exists(), name)
 
 
+BAR = """
+import os, signal, sys, time
+log, pid = sys.argv[1:]
+
+def close(*_):
+    print("close", file=open(log, "a"))
+    time.sleep(0.3)
+    os.remove(pid)
+    os._exit(0)
+
+signal.signal(signal.SIGTERM, close)
+print(os.getpid(), file=open(pid, "w"), flush=True)
+time.sleep(60)
+"""
+
+
 class RunningDesktop(InstallTest):
     """Whoever updates has the old version open, and has to end up with the keys and the bar of the new one."""
 
@@ -205,7 +222,7 @@ class RunningDesktop(InstallTest):
         super().setUp()
         self.log = self.tmp / "log"
         self.open = self.tmp / "bar-open"
-        self.open.touch()
+        self.open_bar()
         self.stub("hyprctl", f'''case "$*" in
 instances) printf 'instance one_1:\\n\\ttime: 1\\n\\tpid: 1\\n\\twl socket: wayland-1\\n\\n' ;;
 "-i one_1 reload") echo "reload $(head -c 10 "{self.config / self.KEYS}")" >> "{self.log}" ;;
@@ -213,34 +230,39 @@ instances) printf 'instance one_1:\\n\\ttime: 1\\n\\tpid: 1\\n\\twl socket: wayl
 *) echo "unexpected $*" >> "{self.log}" ;;
 esac
 ''')
-        # It takes a moment to close, like the real one.
-        self.stub("qs", f'''[ "$2 $3 $4" = "-p {self.config}/qsbar/shell.qml --any-display" ] || exit 9
-case "$1" in
-kill) [ -e "{self.open}" ] || exit 1; echo kill >> "{self.log}"; (sleep 0.3; rm "{self.open}") >/dev/null 2>&1 & ;;
-list) if [ -e "{self.open}" ]; then echo "Instance abc:"; else echo "No running instances"; fi ;;
-esac
+        self.stub("qs", f'''[ "$*" = "list -p {self.config}/qsbar/shell.qml --any-display" ] || {{ echo "unexpected qs $*" >> "{self.log}"; exit; }}
+if [ -e "{self.open}" ]; then printf 'Instance abc:\\n  Process ID: %s\\n  Shell ID: 1\\n' "$(cat "{self.open}")"; else echo "No running instances"; fi
 ''')
         self.write(self.KEYS, MINE)
+
+    def open_bar(self):
+        """Something that takes a moment to close, like the real one."""
+        bar = subprocess.Popen(["python3", "-c", BAR, str(self.log), str(self.open)])
+        self.addCleanup(bar.wait)
+        self.addCleanup(bar.kill)
+        while not self.open.exists() or not self.open.read_text():
+            time.sleep(0.02)
 
     def happened(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
     def expected(self, keys):
-        return [f"reload {keys[:10]}", "kill", f"hl.dsp.exec_cmd([[{self.config}/qsbar/qsbar]])"]
+        return [f"reload {keys[:10]}", "close", f"hl.dsp.exec_cmd([[{self.config}/qsbar/qsbar]])"]
 
     def test_the_new_keys_and_the_new_bar(self):
         for mode in ("--update", "--config"):
             with self.subTest(mode=mode):
                 self.write(self.KEYS, MINE)
                 self.log.unlink(missing_ok=True)
-                self.open.touch()
+                if not self.open.exists():
+                    self.open_bar()
                 self.install(mode)
                 self.assertEqual(self.happened(), self.expected((REPO / self.KEYS).read_text()))
 
     def test_restore_too(self):
         self.install("--update")
         self.log.unlink()
-        self.open.touch()
+        self.open_bar()
         self.run_ok(["sh", str(REPO / "install.sh"), "--restore"], input="1\n")
         self.assertEqual(self.happened(), self.expected(MINE))
 
