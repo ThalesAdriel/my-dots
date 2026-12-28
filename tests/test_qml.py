@@ -1605,7 +1605,8 @@ class ScreenPreviews(Wayland):
 class EveryFileLoads(Wayland):
     def check(self, shell):
         root = REPO / shell
-        files = [str(p.relative_to(root)) for p in sorted(root.rglob("*.qml")) if p.name != "shell.qml"]
+        # What qs opens itself is tested below.
+        files = [str(p.relative_to(root)) for p in sorted(root.rglob("*.qml")) if p.name not in ("shell.qml", "shaders.qml")]
         # Quickshell only registers the folders it finds in static imports.
         folders = sorted({str(Path(f).parent).replace("/", ".") for f in files})
         test = LOAD_TEST.replace("IMPORTS", "\n".join(f"import qs.{folder}" for folder in folders))
@@ -1645,6 +1646,15 @@ class ShellStarts(Wayland):
 
     def test_quickgreet(self):
         self.check("quickgreet")
+
+    def test_the_shaders_are_drawn_and_it_leaves(self):
+        result = self.run_ok_full(
+            ["timeout", "10", "qs", "--no-color", "-p", str(REPO / "qsbar/shaders.qml")],
+            env=self.env(QT_QUICK_BACKEND="software", **self.wayland),
+        )
+        log = result.stdout + result.stderr
+        self.assertIn("Configuration Loaded", log)
+        self.assertNotRegex(log, r"scene.*: |ERROR", log)
 
 
 if __name__ == "__main__":

@@ -217,6 +217,11 @@ MUTATIONS = [
     ("untouched icons shuffled", "qsbar/services/TrayLayout.qml", "order.length + root.keys.indexOf(key)", "order.length", "test_qml.TrayDrag.test_reorder_is_saved"),
     ("a drag also clicks", "qsbar/modules/TrayDrawer.qml", "                    if (trayMouse.moved)\n                        return;\n", "", "test_qml.TrayDrag.test_reorder_is_saved"),
     ("Electron apps mixed up", "qsbar/services/TrayLayout.qml", '(generic ? item.title || item.tooltipTitle : "")', '""', "test_qml.TrayDrag.test_electron_apps_are_told_apart"),
+    ("shaders compiled at every start", "qsbar/qsbar", 'mkdir -p "${mark%/*}" && printf \'%s\\n\' "$version" >"$mark" || :', ":", "test_install.NvidiaShaders.test_once_per_version"),
+    ("new shaders not compiled", "qsbar/qsbar", ' $(cksum <"$DIR/shaders.qml")', "", "test_install.NvidiaShaders.test_once_per_version"),
+    ("bar waits for the shaders", "qsbar/qsbar", "timeout 3 qs", "timeout 20 qs", "test_install.NvidiaShaders.test_the_bar_does_not_wait_for_ever"),
+    ("no bar without a cache folder", "qsbar/qsbar", '>"$mark" || :', '>"$mark"', "test_install.NvidiaShaders.test_the_bar_opens_even_if_the_mark_cannot_be_written"),
+    ("shaders window stays", "qsbar/shaders.qml", "currentFrame > 5", "false", "test_qml.ShellStarts.test_the_shaders_are_drawn_and_it_leaves"),
 ]
 
 

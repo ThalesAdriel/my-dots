@@ -396,6 +396,66 @@ if [ -e "{self.open}" ]; then printf 'Instance abc:\\n  Process ID: %s\\n  Shell
         self.assertIn('hl.exec_cmd(home .. "/.config/qsbar/qsbar")', (REPO / "hypr/hyprland/execs.lua").read_text())
 
 
+class NvidiaShaders(Sandbox):
+    """A process that ends compiles the shaders, so that the bar does not keep the memory of the compiler."""
+
+    def setUp(self):
+        super().setUp()
+        self.bar = self.config / "qsbar"
+        self.log = self.tmp / "log"
+        self.mark = self.tmp / "cache/nvidia/qsbar-shaders"
+        egl = self.tmp / "10_nvidia.json"
+        egl.touch()
+        text = (REPO / "qsbar/qsbar").read_text()
+        self.assertIn("\negl=/usr/share/glvnd/egl_vendor.d/10_nvidia.json\n", text)
+        self.write("qsbar/qsbar", text.replace("/usr/share/glvnd/egl_vendor.d/10_nvidia.json", str(egl)))
+        self.write("qsbar/shaders.qml", "one")
+        self.card("nvidia")
+        self.stub("qs", f'echo "$(basename "$2")" >> "{self.log}"\n')
+
+    def card(self, *drivers):
+        self.stub("ls", "".join(f'echo "driver -> ../../bus/pci/drivers/{driver}"\n' for driver in drivers))
+
+    def open(self):
+        self.log.unlink(missing_ok=True)
+        self.run_ok(["sh", str(self.bar / "qsbar")])
+        return self.log.read_text().split()
+
+    def test_once_per_version(self):
+        self.assertEqual(self.open(), ["shaders.qml", "shell.qml"])
+        self.assertEqual(self.open(), ["shell.qml"])
+        self.write("qsbar/shaders.qml", "two")
+        self.assertEqual(self.open(), ["shaders.qml", "shell.qml"])
+        self.assertEqual(self.open(), ["shell.qml"])
+
+    def test_again_when_the_cache_of_the_driver_is_cleared(self):
+        self.open()
+        shutil.rmtree(self.mark.parent)
+        self.assertEqual(self.open(), ["shaders.qml", "shell.qml"])
+
+    def test_the_bar_opens_even_if_they_fail(self):
+        self.stub("qs", f'echo "$(basename "$2")" >> "{self.log}"\ncase $2 in *shaders.qml) exit 1 ;; esac\n')
+        self.assertEqual(self.open(), ["shaders.qml", "shell.qml"])
+        self.assertEqual(self.open(), ["shell.qml"])
+
+    def test_the_bar_does_not_wait_for_ever(self):
+        self.stub("qs", f'echo "$(basename "$2")" >> "{self.log}"\ncase $2 in *shaders.qml) exec sleep 30 ;; esac\n')
+        start = time.monotonic()
+        self.assertEqual(self.open(), ["shaders.qml", "shell.qml"])
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertEqual(self.open(), ["shell.qml"])
+
+    def test_the_bar_opens_even_if_the_mark_cannot_be_written(self):
+        self.mark.mkdir(parents=True)
+        self.assertEqual(self.open(), ["shaders.qml", "shell.qml"])
+
+    def test_other_cards_are_left_alone(self):
+        for drivers in (["amdgpu"], ["nvidia", "i915"]):
+            with self.subTest(drivers=drivers):
+                self.card(*drivers)
+                self.assertEqual(self.open(), ["shell.qml"])
+
+
 class Restore(InstallTest):
     def restore(self, answer="1\n"):
         return self.run_ok(["sh", str(REPO / "install.sh"), "--restore"], input=answer)

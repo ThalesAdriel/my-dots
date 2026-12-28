@@ -12,6 +12,16 @@ export MALLOC_CONF=narenas:2,background_thread:true,thp:never,dirty_decay_ms:100
 egl=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
 if [ -e "$egl" ] && ! ls -l /sys/class/drm/card[0-9]/device/driver /sys/class/drm/card[0-9][0-9]/device/driver 2>/dev/null | grep -qv '/nvidia$'; then
     export __EGL_VENDOR_LIBRARY_FILENAMES="$egl"
+
+    # This driver never gives back the ~55 MB its shader compiler takes. So a process that ends right away
+    # compiles them, once per version of what changes them, and the bar finds them on disk, next to this mark.
+    mark=${XDG_CACHE_HOME:-$HOME/.cache}/nvidia/qsbar-shaders
+    version="$(cat /sys/module/nvidia/version) $(readlink -f /usr/lib/libQt6Quick.so.6) $(cksum <"$DIR/shaders.qml")" || :
+    if [ "$(cat "$mark" 2>/dev/null)" != "$version" ]; then
+        # Marked even if it fails, so it holds the bar back once at the most.
+        timeout 3 qs -p "$DIR/shaders.qml" >/dev/null 2>&1 || :
+        mkdir -p "${mark%/*}" && printf '%s\n' "$version" >"$mark" || :
+    fi
 fi
 
 exec qs -p "$DIR/shell.qml"
