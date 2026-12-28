@@ -108,6 +108,42 @@ Column {
     }
 
     Group {
+        title: "Backup"
+
+        FieldRow {
+            label: "File with all the settings"
+            value: Backup.path
+            placeholder: "~/my-dots-settings.json"
+            browse: "file"
+            nameFilters: ["*.json"]
+            onCommitted: text => Backup.path = text
+        }
+
+        ButtonRow {
+            label: "Export all settings to it"
+            onTriggered: Backup.save()
+        }
+
+        ButtonRow {
+            label: "Import all settings from it"
+            onTriggered: Backup.load()
+        }
+
+        ButtonRow {
+            label: "Undo the import"
+            applies: Backup.before !== null
+            onTriggered: Backup.undo()
+        }
+
+        PanelMessage {
+            width: parent.width
+            visible: !SettingsContext.searching
+            warning: Backup.failed
+            text: Backup.message || "Takes your startup apps and user.lua too, which run commands: only import a file of yours. The monitor layout and the pictures stay out."
+        }
+    }
+
+    Group {
         title: "Reset"
 
         ButtonRow {

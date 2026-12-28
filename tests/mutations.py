@@ -243,6 +243,13 @@ MUTATIONS = [
     ("notifications always from now", "qsbar/services/Notifications.qml", "time: Number(entry.time) || Date.now()", "time: Date.now()", "test_qml.NotificationStacks.test_there_again_after_a_restart"),
     ("notifications kept against my will", "qsbar/services/Notifications.qml", "Settings.keepNotifications ? root.history", "true ? root.history", "test_qml.NotificationStacks.test_not_kept_if_i_say_so"),
     ("broken list stops the rest", "qsbar/services/Notifications.qml", "        } catch (error) {\n            // Empty, or cut in half.\n        }", "        } finally {\n        }", "test_qml.NotificationStacks.test_a_broken_file_is_no_problem"),
+    ("lock service of another computer", "qsbar/services/Backup.qml", 'notOfTheLock: ["pam"]', "notOfTheLock: []", "test_qml.AllTheSettings.test_from_one_computer_to_another_and_back"),
+    ("monitors of another computer", "qsbar/services/Backup.qml", 'onlyHere: ["barMonitor", ', "onlyHere: [", "test_qml.AllTheSettings.test_from_one_computer_to_another_and_back"),
+    ("startup apps not imported", "qsbar/services/Backup.qml", "            StartupApps.adopt(backup.startup);", "            StartupApps.entries;", "test_qml.AllTheSettings.test_from_one_computer_to_another_and_back"),
+    ("import cannot be undone", "qsbar/services/Backup.qml", "        root.apply(root.before);", "        root.before;", "test_qml.AllTheSettings.test_undo"),
+    ("any file imported", "qsbar/services/Backup.qml", '!root.isObject(backup) || backup["my-dots"] === undefined', "backup === null", "test_qml.AllTheSettings.test_files_that_are_not_one"),
+    ("settings of the wrong kind", "qsbar/services/Backup.qml", "typeof value === typeof current[key] && ", "", "test_qml.AllTheSettings.test_only_what_makes_sense_is_taken"),
+    ("user.lua emptied by an import", "qsbar/services/Backup.qml", '        if (backup.keybinds === "")\n            delete backup.keybinds;\n', "", "test_qml.AllTheSettings.test_only_what_makes_sense_is_taken"),
 ]
 
 

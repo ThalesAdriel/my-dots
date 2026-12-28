@@ -7,6 +7,9 @@ import Quickshell.Io
 Singleton {
     id: root
 
+    // All of it, for Backup.
+    readonly property var stored: adapter
+
     property alias barColor: adapter.barColor
     property alias barOpacity: adapter.barOpacity
     property alias barRadius: adapter.barRadius

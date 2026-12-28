@@ -11,6 +11,9 @@ Singleton {
     readonly property string home: Quickshell.env("HOME") || "/home"
     readonly property string dir: (Quickshell.env("XDG_CONFIG_HOME") || (root.home + "/.config")) + "/quicklock"
 
+    // All of it, for Backup.
+    readonly property var stored: adapter
+
     property alias wallpaper: adapter.wallpaper
     property alias avatar: adapter.avatar
     readonly property string pam: adapter.pam

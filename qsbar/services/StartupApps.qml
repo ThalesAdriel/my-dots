@@ -78,20 +78,28 @@ Singleton {
             return null;
         try {
             const parsed = JSON.parse(match[1]);
-            if (!Array.isArray(parsed))
-                return null;
-            return parsed
-                .filter(item => item && typeof item.command === "string" && item.command.trim() !== "")
-                .map(item => ({
-                    name: (typeof item.name === "string" && item.name.trim() !== "") ? item.name.trim() : item.command.trim().split(/\s+/)[0],
-                    command: item.command.trim(),
-                    delay: root.clampDelay(item.delay),
-                    enabled: item.enabled !== false,
-                    minimized: item.minimized === true
-                }));
+            return Array.isArray(parsed) ? root.clean(parsed) : null;
         } catch (e) {
             return null;
         }
+    }
+
+    function clean(items: var): var {
+        return items
+            .filter(item => item && typeof item.command === "string" && item.command.trim() !== "")
+            .map(item => ({
+                name: (typeof item.name === "string" && item.name.trim() !== "") ? item.name.trim() : item.command.trim().split(/\s+/)[0],
+                command: item.command.trim(),
+                delay: root.clampDelay(item.delay),
+                enabled: item.enabled !== false,
+                minimized: item.minimized === true
+            }));
+    }
+
+    // In place of all the ones there are.
+    function adopt(items: var): void {
+        root.entries = root.clean(items);
+        root.save();
     }
 
     function serialise(): string {

@@ -1520,6 +1520,113 @@ class NotificationStacks(Wayland):
                 self.assertIn('"summary":"one"', self.kept().read_text())
 
 
+class AllTheSettings(Qml):
+    """Exports from one computer and imports into another, with the button of the page."""
+
+    LUA = "hypr/hyprland"
+
+    def setUp(self):
+        super().setUp()
+        self.stub("hyprctl", f'printf "%s\\n" "$*" >> "{self.tmp}/asked"\n')
+        for name in ("gsettings", "flatpak", "pkill", "xsettingsd"):
+            self.stub(name, "exit 0\n")
+        self.file = self.home / "all.json"
+
+    def computer(self, name, **settings):
+        """The files of one of them, in the place of the ones that were there."""
+        shutil.rmtree(self.config)
+        shutil.rmtree(self.tmp / "state", ignore_errors=True)
+        self.greeter = self.tmp / name
+        self.greeter.mkdir(exist_ok=True)
+        self.write(f"{self.LUA}/theme.lua", f'return {{\n\ticon_theme = "{name}-icons",\n\tcursor_size = 24,\n\taccent_from_bar = 0,\n}}\n')
+        self.write(f"{self.LUA}/input.lua", f'-- qsbar-input: {{"kb_layout":"us","kb_variant":"{name}","repeat_rate":50}}\n')
+        self.write(f"{self.LUA}/autostart.lua", f'-- qsbar-autostart: [{{"name":"App","command":"{name}-app --quiet","delay":5}}]\n')
+        self.write(f"{self.LUA}/user.lua", f'hl.bind("SUPER + F9", hl.dsp.exec_cmd("{name}"))\n')
+        self.write("quicklock/quicklock.json", json.dumps({"dateFormat": name, "pam": f"{name}-pam", "blur": 9}))
+        (self.greeter / "quickgreet.json").write_text(json.dumps({"border": name, "wallpaper": f"/{name}.jpg"}))
+        self.settings = {"accentColor": "#112233", "barMonitor": f"{name}-monitor", "trayOrder": [name], "clockShowSeconds": False, **settings}
+
+    def use(self, *steps):
+        target = self.copy("BackupTest.qml", **self.settings)
+        output = self.launch(target / "shell.qml", TEST_STEPS=" ".join(steps), TEST_FILE=str(self.file), QUICKGREET_DIR=str(self.greeter), QT_QPA_PLATFORM="offscreen")
+        self.assertNotRegex(output, r"(Type|Range|Reference)Error")
+        saved = self.settings_file(target / "shell.qml")
+        self.settings = json.loads(saved.read_text())
+        return re.findall(r"SAID (.*)$", output, re.M)
+
+    def text(self, name):
+        return (self.config / self.LUA / name).read_text()
+
+    def lock(self):
+        return json.loads((self.config / "quicklock/quicklock.json").read_text())
+
+    def test_from_one_computer_to_another_and_back(self):
+        self.computer("old", panelRadius=9)
+        self.assertEqual(self.use("export"), [f"Saved to {self.file}."])
+        self.assertNotIn("old-monitor", self.file.read_text())
+
+        self.computer("new", panelRadius=3)
+        today = datetime.now()
+        self.assertEqual(self.use("import"), [f"Imported what was saved on {today.day} {today:%B %Y}."])
+        self.assertEqual((self.settings["panelRadius"], self.settings["trayOrder"], self.settings["clockShowSeconds"]), (9, ["old"], False))
+        self.assertIn('icon_theme = "old-icons"', self.text("theme.lua"))
+        self.assertIn('kb_variant = "old"', self.text("input.lua"))
+        self.assertIn('hl.exec_cmd("old-app --quiet")', self.text("autostart.lua"))
+        self.assertIn('exec_cmd("old")', self.text("user.lua"))
+        self.assertEqual((self.lock()["dateFormat"], self.lock()["blur"]), ("old", 9))
+        greeter = json.loads((self.greeter / "quickgreet.json").read_text())
+        self.assertEqual(greeter["border"], "old")
+
+        # What belongs to this computer stays as it was, above all what unlocks it.
+        self.assertEqual((self.settings["barMonitor"], self.lock()["pam"], greeter["wallpaper"]), ("new-monitor", "new-pam", "/new.jpg"))
+        # The layout is in use at once.
+        self.assertIn("input:kb_variant old", (self.tmp / "asked").read_text())
+
+    def test_undo(self):
+        self.computer("old", panelRadius=9)
+        self.use("export")
+        self.computer("new", panelRadius=3)
+        self.assertEqual(self.use("import", "undo")[-1], "The settings from before the import are back.")
+        self.assertEqual((self.settings["panelRadius"], self.settings["trayOrder"], self.lock()["dateFormat"]), (3, ["new"], "new"))
+        for name in ("theme.lua", "input.lua", "autostart.lua", "user.lua"):
+            self.assertNotIn("old", self.text(name))
+            self.assertIn("new", self.text(name))
+
+    def test_files_that_are_not_one(self):
+        self.computer("new", panelRadius=3)
+        for text, said in (
+            (None, f"Could not read {self.file}."),
+            ("{", "That file was not made by the export here."),
+            ('[{"accentColor": "#ffffff"}]', "That file was not made by the export here."),
+            ('{"my-dots": 2}', "That file is from a newer version. Update first."),
+        ):
+            with self.subTest(text):
+                self.file.write_text(text) if text else self.file.unlink(missing_ok=True)
+                self.assertEqual(self.use("import"), [said])
+        self.assertEqual(self.settings["panelRadius"], 3)
+
+    def test_only_what_makes_sense_is_taken(self):
+        self.computer("new", panelRadius=3)
+        self.file.write_text(json.dumps({
+            "my-dots": 1,
+            "settings": {"panelRadius": "9", "trayOrder": "x", "accentColor": 5, "nothing": True, "objectName": "x", "barRadius": 7},
+            "input": {"kb_layout": '"; os.execute("x")', "repeat_rate": 9000},
+            "theme": {"icon_theme": '"; os.execute("x")', "extra": "x", "cursor_size": 32},
+            "startup": [None, {"command": 5}, {"command": " mine ", "delay": 900}],
+            "lock": 3, "greeter": None, "keybinds": "",
+        }))
+        self.assertEqual(self.use("import"), ["Imported."])
+        self.assertEqual([self.settings.get(key) for key in ("panelRadius", "trayOrder", "accentColor", "nothing", "barRadius")], [3, ["new"], "#112233", None, 7])
+        for name in ("theme.lua", "input.lua", "autostart.lua"):
+            self.assertNotIn('os.execute("', self.text(name))
+            self.run_ok(["luac", "-p", str(self.config / self.LUA / name)])
+        self.assertIn('icon_theme = "new-icons"', self.text("theme.lua"))
+        self.assertIn("cursor_size = 32", self.text("theme.lua"))
+        self.assertIn("repeat_rate = 100", self.text("input.lua"))
+        self.assertIn('"command":"mine","delay":60', self.text("autostart.lua"))
+        self.assertIn('exec_cmd("new")', self.text("user.lua"))
+
+
 class RightClick(Wayland):
     def click(self, icon, devices="[]"):
         target = self.tmp / "qsbar"

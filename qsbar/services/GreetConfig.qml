@@ -12,6 +12,9 @@ Singleton {
     readonly property string home: Quickshell.env("HOME") || "/home"
     readonly property string dir: Quickshell.env("QUICKGREET_DIR") || "/var/lib/quickgreet"
 
+    // All of it, for Backup.
+    readonly property var stored: adapter
+
     property alias background: adapter.background
     property alias color: adapter.color
     readonly property string wallpaper: adapter.wallpaper
