@@ -96,6 +96,11 @@ class Update(InstallTest):
         self.install("--update")
         self.assert_mine(PERSONAL)
 
+    def test_says_what_the_new_version_needs(self):
+        self.assertNotIn("Missing", self.install("--update"))
+        self.stub("pacman", "printf 'tesseract\\nfuzzel\\n'; exit 127\n")
+        self.assertIn("Missing packages, run: sudo pacman -S --needed tesseract fuzzel\n", self.install("--update"))
+
     def test_keeps_local_configs(self):
         self.fill(PRESERVED)
         self.install("--update")
@@ -381,6 +386,21 @@ class Packages(InstallTest):
         self.assertIn("multilib is disabled", warning)
         self.assertNotIn("multilib", packages, "the warning leaked into the package list")
 
+    def test_another_network_manager_is_not_cut_off(self):
+        self.stub("sudo", f'echo "$@" >> "{self.tmp}/asked"\nexit 0\n')
+        for name in ("flatpak", "gsettings", "xdg-user-dirs-update", "pacman-conf"):
+            self.stub(name, "exit 0\n")
+        self.stub("systemctl", 'case "$*" in "is-enabled iwd.service" | cat*) exit 0 ;; esac\nexit 1\n')
+        for answer, expected in (
+            ("\n", ["systemctl enable NetworkManager.service", "systemctl disable iwd.service"]),
+            ("n\n", []),
+        ):
+            with self.subTest(answer=answer):
+                (self.tmp / "asked").unlink(missing_ok=True)
+                self.run_ok(["sh", str(REPO / "install.sh"), "--apps"], input="\n" + answer)
+                asked = (self.tmp / "asked").read_text().splitlines()
+                self.assertEqual([call for call in asked if re.search(r"NetworkManager\.service|iwd", call)], expected)
+
     def test_steam_is_installed_with_multilib(self):
         packages, warning = self.asked("core extra multilib")
         self.assertIn("steam", packages)
@@ -438,6 +458,31 @@ class DryRun(InstallTest):
     def test_nothing_to_do(self):
         self.install("--update")
         self.assertEqual(self.preview(), {"new": set(), "replace": set(), "delete": set()})
+
+    def test_in_any_order(self):
+        for args in (["--update", "--dry-run"], ["--config", "--dry-run"], ["--full", "--dry-run"]):
+            with self.subTest(args=args):
+                result = subprocess.run(["sh", str(REPO / "install.sh"), *args], env=self.env(), input="y\ny\n\n", capture_output=True, text=True, timeout=60)
+                self.assertIn("Nothing was changed", result.stdout)
+                self.assertEqual(self.tree(), {Path(".config"): None})
+
+    def test_two_options_are_refused(self):
+        for args in (["--update", "--config"], ["--dry-run", "--update", "--full"], ["--theme", "red", "blue"], ["--fonts", "red"]):
+            with self.subTest(args=args):
+                result = subprocess.run(["sh", str(REPO / "install.sh"), *args], env=self.env(), input="y\ny\n", capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("one option at a time", result.stderr)
+                self.assertEqual(self.tree(), {Path(".config"): None})
+
+    def test_full_before_rsync_is_installed(self):
+        bare = self.tmp / "bare"
+        bare.mkdir()
+        for command in Path("/usr/bin").iterdir():
+            if command.name != "rsync":
+                (bare / command.name).symlink_to(command)
+        result = self.run_ok(["sh", str(REPO / "install.sh"), "--dry-run", "--full"], env=self.env(PATH=f"{self.bin}:{bare}"))
+        self.assertIn("==== Full install", result)
+        self.assertIn("no list of files", result)
 
     def test_other_options_are_refused(self):
         result = subprocess.run(["sh", str(REPO / "install.sh"), "--dry-run", "--apps"], env=self.env(), capture_output=True, text=True, timeout=60)
@@ -822,7 +867,7 @@ esac
         self.assertEqual(self.keyboard(), ("es", ""))
 
     def login(self, calls):
-        return [call for call in calls if re.fullmatch(r"systemctl (enable|disable) (greetd|sddm)\.service", call)]
+        return [call for call in calls if re.fullmatch(r"systemctl (enable|disable) (greetd|sddm|ly@tty2)\.service", call)]
 
     def test_takes_the_place_of_another_login_screen(self):
         link = self.tmp / "display-manager.service"
@@ -840,9 +885,23 @@ esac
         link.symlink_to("/usr/lib/systemd/system/greetd.service")
         self.assertEqual(self.login(self.full()[1]), swap[1:])
 
-    def test_other_options_leave_the_login_screen_alone(self):
+    def test_ly_has_a_name_of_its_own(self):
+        wants = self.tmp / "multi-user.target.wants"
+        wants.mkdir()
+        (wants / "ly@tty2.service").symlink_to("/usr/lib/systemd/system/ly@.service")
+        swap = ["systemctl disable ly@tty2.service", "systemctl enable greetd.service"]
+        self.assertEqual(self.login(self.full()[1]), swap)
+        # Both on, which is what an install before this one left.
+        (self.tmp / "display-manager.service").symlink_to("/usr/lib/systemd/system/greetd.service")
+        self.assertEqual(self.login(self.full()[1]), swap)
+
+    def test_the_others_that_install_the_login_screen(self):
         (self.tmp / "display-manager.service").symlink_to("/usr/lib/systemd/system/sddm.service")
-        self.assertNotIn("systemctl disable sddm.service", self.full("y\n\n", ("--config",))[1])
+        for option in ("--config", "--greeter"):
+            with self.subTest(option=option):
+                out, calls = self.full("y\n\n", (option,))
+                self.assertIn("in place of sddm", out.split("Continue?")[0])
+                self.assertEqual(self.login(calls), ["systemctl disable sddm.service", "systemctl enable greetd.service"])
 
     def network(self, calls):
         return [call for call in calls if re.search(r"NetworkManager\.service|iwd|networkd", call)]
@@ -927,7 +986,7 @@ class Check(InstallTest):
         self.disabled.write_text("")
         self.verdict = self.tmp / "verdict"
         self.verdict.write_text("config ok\n")
-        self.stub("pacman", f'[ "$1" = -T ] || {{ echo "$*" >> "{self.tmp}/changed"; exit; }}\nshift\nfor p; do grep -x "$p" "{self.missing}"; done\nexit 0\n')
+        self.stub("pacman", f'[ "$1" = -T ] || {{ echo "$*" >> "{self.tmp}/changed"; exit; }}\nshift\ncode=0\nfor p; do ! grep -x "$p" "{self.missing}" || code=127; done\nexit $code\n')
         self.stub("pacman-conf", "echo multilib\n")
         self.stub("flatpak", f'[ "$1" = info ] && ! grep -qx "$2" "{self.missing}"\n')
         self.stub("systemctl", f'[ "$1" = is-enabled ] && ! grep -qx "$2" "{self.disabled}"\n')
@@ -960,6 +1019,19 @@ class Check(InstallTest):
         self.assertIn("warn  apps and fonts missing, run: sudo pacman -S --needed steam\n", out)
         self.assertIn("run: flatpak install flathub com.dec05eba.gpu_screen_recorder\n", out)
         self.assertNotIn("FAIL", out)
+
+    def test_bluetooth_only_counts_with_an_adapter(self):
+        self.missing.write_text("bluez\n")
+        self.disabled.write_text("bluetooth.service\n")
+        self.assertEqual(self.check()[1], "Nothing to fix.")
+        (self.tmp / "sys/class/bluetooth/hci0").mkdir(parents=True)
+        out = self.check()[1]
+        self.assertIn("warn  apps and fonts missing, run: sudo pacman -S --needed bluez\n", out)
+        self.assertIn("warn  bluetooth.service is not enabled", out)
+
+    def test_graphics_driver_missing(self):
+        self.missing.write_text("vulkan-swrast\n")
+        self.assertIn("sudo pacman -S --needed vulkan-swrast\n", self.check()[1])
 
     def test_disabled_service(self):
         self.disabled.write_text("NetworkManager.service\n")

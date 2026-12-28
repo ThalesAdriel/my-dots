@@ -510,7 +510,6 @@ sync_dotfiles() {
     fi
 
     mark_executables
-    restart_desktop
 }
 
 # One line per file whose content would change. Same options as the real sync, plus --dry-run.
@@ -632,15 +631,39 @@ install_greeter() {
         "${vt:-1}" "${layout:-us}" "$variant" | sudo tee "$greetd_config" >/dev/null
     echo "  keyboard ${layout:-us}, from $(keyboard_config)"
 
+    if [ "$WANT_LOGIN" = no ]; then
+        echo "  $OTHER_LOGIN stays as the login screen"
+        return
+    fi
     [ -z "$OTHER_LOGIN" ] || sudo systemctl disable "$OTHER_LOGIN.service" || true
     if sudo systemctl enable greetd.service; then
         [ -z "$OTHER_LOGIN" ] || echo "  to go back to $OTHER_LOGIN: sudo systemctl disable greetd && sudo systemctl enable $OTHER_LOGIN"
-    elif [ -n "$OTHER_LOGIN" ]; then
-        echo "  could not enable greetd.service, $OTHER_LOGIN stays"
-        sudo systemctl enable "$OTHER_LOGIN.service" || true
     else
-        echo "  could not enable greetd.service, disable the display manager it replaces first"
+        echo "  could not enable greetd.service${OTHER_LOGIN:+, $OTHER_LOGIN stays}"
+        [ -z "$OTHER_LOGIN" ] || sudo systemctl enable "$OTHER_LOGIN.service" || true
     fi
+}
+
+# The login screen that is not greetd. ly does not use the name the others share, and both would open at the same time.
+detect_login() {
+    OTHER_LOGIN=""
+    for link in "$DISPLAY_MANAGER" "${DISPLAY_MANAGER%/*}"/*.wants/ly@*.service; do
+        [ -L "$link" ] || continue
+        case "$link" in
+            "$DISPLAY_MANAGER") name=$(readlink "$link") ;;
+            *) name=$link ;;
+        esac
+        name=$(basename "$name" .service)
+        [ "$name" = greetd ] || OTHER_LOGIN=$name
+    done
+}
+
+# Only where it already is. Who went back to another login screen stays with that one.
+refresh_greeter() {
+    [ -d /usr/share/quickgreet ] || return 0
+    detect_login
+    [ -z "$OTHER_LOGIN" ] || WANT_LOGIN=no
+    install_greeter
 }
 
 # Into ~/.local/share/icons. Returns 1 on failure, so --full can go on without the theme.
@@ -738,28 +761,37 @@ run_fonts() {
 run_apps() {
     ! has_bluetooth || WANT_BLUETOOTH=yes
     ask_bluetooth
+    detect_network
+    if [ -n "$OTHER_NETWORK" ] && ! confirm "NetworkManager, which the bar needs, takes the place of $OTHER_NETWORK at the next boot?" yes; then
+        WANT_NETWORK=no
+    fi
     has_multilib || echo "  multilib is disabled in /etc/pacman.conf, skipping:" $MULTILIB_PKGS >&2
     install_packages $(app_packages)
-    install_flatpaks
     enable_services
     post_fixes
+    install_flatpaks
 }
 
 run_config() {
     check_dotfiles
-    confirm "This overwrites files in $CONFIG_DIR and installs the login screen. Replaced files are backed up first. Continue?" || die "cancelled"
+    detect_login
+    confirm "This overwrites files in $CONFIG_DIR and installs the login screen${OTHER_LOGIN:+, in place of $OTHER_LOGIN}. Replaced files are backed up first. Continue?" || die "cancelled"
     ask_keyboard
     install_config
     write_keyboard
+    restart_desktop
     install_greeter
 }
 
 run_update() {
     check_dotfiles
     update_config
-    if [ -d /usr/share/quickgreet ]; then
-        install_greeter
-    fi
+    restart_desktop
+    refresh_greeter
+    # The new version may need something that the one before did not.
+    # shellcheck disable=SC2086
+    missing=$(pacman -T $FONTS $SHELL_PKGS $APPS | tr '\n' ' ') || true
+    [ -z "$missing" ] || echo "Missing packages, run: sudo pacman -S --needed ${missing% }"
 }
 
 hyprland_option() {
@@ -805,6 +837,13 @@ detect_icons() {
     fi
 }
 
+detect_network() {
+    ! systemctl is-enabled NetworkManager.service >/dev/null 2>&1 || return 0
+    for name in $OTHER_NETWORKS; do
+        ! systemctl is-enabled "$name.service" >/dev/null 2>&1 || OTHER_NETWORK="$OTHER_NETWORK${OTHER_NETWORK:+ }$name"
+    done
+}
+
 detect() {
     # With these dots already here, --full is an --update that also looks after the packages.
     [ ! -f "$CONFIG_DIR/qsbar/shell.qml" ] || SYNC_MODE=update
@@ -812,15 +851,11 @@ detect() {
     detect_keyboard
     detect_icons
 
-    if [ -L "$DISPLAY_MANAGER" ]; then
-        OTHER_LOGIN=$(basename "$(readlink "$DISPLAY_MANAGER")" .service)
-        [ "$OTHER_LOGIN" != greetd ] || OTHER_LOGIN=""
-    fi
-
-    if ! systemctl is-enabled NetworkManager.service >/dev/null 2>&1; then
-        for name in $OTHER_NETWORKS; do
-            ! systemctl is-enabled "$name.service" >/dev/null 2>&1 || OTHER_NETWORK="$OTHER_NETWORK${OTHER_NETWORK:+ }$name"
-        done
+    detect_network
+    detect_login
+    # Somebody had this login screen and went back to the other one.
+    if [ -n "$OTHER_LOGIN" ] && [ "$SYNC_MODE" = update ] && [ -d /usr/share/quickgreet ]; then
+        WANT_LOGIN=no
     fi
 }
 
@@ -937,7 +972,6 @@ run_full() {
     # shellcheck disable=SC2086
     install_packages $PACKAGES || die "pacman stopped, and the dotfiles were not touched"
     have rsync || die "rsync is still not available after package install"
-    install_flatpaks
     sync_dotfiles "$SYNC_MODE"
     write_keyboard
     if [ "$WANT_THEME" = yes ]; then
@@ -945,9 +979,16 @@ run_full() {
     elif [ "$SYNC_MODE" = install ] && [ -n "$OWN_ICONS" ]; then
         use_theme "$OWN_ICONS"
     fi
-    [ "$WANT_LOGIN" = no ] || install_greeter
+    restart_desktop
+    if [ "$WANT_LOGIN" = yes ]; then
+        install_greeter
+    else
+        refresh_greeter
+    fi
     enable_services
     post_fixes
+    # The slowest, and nothing depends on it.
+    install_flatpaks
     if [ "$SYNC_MODE" = install ] || [ -n "$OTHER_LOGIN$OTHER_NETWORK" ]; then
         echo "Reboot to finish."
     fi
@@ -957,9 +998,7 @@ run_restore() {
     have rsync || die "rsync is not installed (run: sudo pacman -S rsync)"
     pick_backup
     restore_backup
-    if [ -d /usr/share/quickgreet ] && [ -d "$CONFIG_DIR/quickgreet" ]; then
-        install_greeter
-    fi
+    [ ! -d "$CONFIG_DIR/quickgreet" ] || refresh_greeter
 }
 
 run_theme() {
@@ -970,7 +1009,8 @@ run_theme() {
 run_greeter() {
     have rsync || die "rsync is not installed (run: sudo pacman -S rsync)"
     [ -d "$CONFIG_DIR/quickgreet" ] || die "no quickgreet/ in $CONFIG_DIR; install the config files first"
-    confirm "Login screen only: installs greetd if missing, copies $CONFIG_DIR/quickgreet to /usr/share/quickgreet and enables greetd. Continue?" || die "cancelled"
+    detect_login
+    confirm "Login screen only: installs greetd if missing, copies $CONFIG_DIR/quickgreet to /usr/share/quickgreet and enables greetd${OTHER_LOGIN:+ in place of $OTHER_LOGIN}. Continue?" || die "cancelled"
     id greeter >/dev/null 2>&1 || install_packages greetd
     install_greeter
 }
@@ -1045,6 +1085,11 @@ check_greeter() {
         report warn "the login screen is not installed, run: ./$SELF --greeter"
         return
     fi
+    detect_login
+    if [ -n "$OTHER_LOGIN" ]; then
+        report warn "the login screen in use is $OTHER_LOGIN, to change it run: ./$SELF --greeter"
+        return
+    fi
     check_unit greetd.service FAIL
     layout=$(hypr_input kb_layout)
     variant=$(hypr_input kb_variant)
@@ -1060,7 +1105,8 @@ run_check() {
     problems=0
     # shellcheck disable=SC2086
     check_packages FAIL "desktop packages" $SHELL_PKGS
-    apps="$FONTS $APPS"
+    apps="$FONTS $APPS $(provider_packages)"
+    ! has_bluetooth || apps="$apps $BLUETOOTH_PKGS"
     ! has_backlight || apps="$apps $BACKLIGHT_PKGS"
     ! has_multilib || apps="$apps $MULTILIB_PKGS"
     # shellcheck disable=SC2086
@@ -1069,6 +1115,7 @@ run_check() {
     for unit in $SERVICES; do
         check_unit "$unit" warn
     done
+    ! has_bluetooth || check_unit bluetooth.service warn
     check_configs
     check_greeter
     if [ "$problems" -gt 0 ]; then
@@ -1079,15 +1126,20 @@ run_check() {
 }
 
 run_preview() {
-    check_dotfiles
     DRY_RUN=yes
     case "$1" in
-        "" | --update) update_config ;;
-        --config) install_config ;;
+        "" | --update) check_dotfiles; update_config ;;
+        --config) check_dotfiles; install_config ;;
         --full)
+            check_environment
+            check_dotfiles_dir
             detect
             describe
-            sync_dotfiles "$SYNC_MODE"
+            if have rsync; then
+                sync_dotfiles "$SYNC_MODE"
+            else
+                echo "  rsync is not here yet, so there is no list of files"
+            fi
             echo "Nothing was changed."
             return
             ;;
@@ -1155,21 +1207,33 @@ Run without arguments to open the interactive menu, or pass one option:
 EOF
 }
 
-case "${1:-}" in
-    -h | --help)
-        usage
-        exit 0
-        ;;
-esac
+preview=no
+option=""
+for arg; do
+    case "$arg" in
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        --dry-run) preview=yes ;;
+        *)
+            if [ -z "$option" ]; then
+                option=$arg
+            else
+                die "one option at a time, '$arg' is one too many; run './$SELF --help' for usage"
+            fi
+            ;;
+    esac
+done
 
-if [ "${1:-}" = --dry-run ]; then
-    run_preview "${2:-}"
+if [ "$preview" = yes ]; then
+    run_preview "$option"
     exit 0
 fi
 
 check_environment
 
-case "${1:-}" in
+case "$option" in
     --fonts) run_fonts ;;
     --apps) run_apps ;;
     --config) run_config ;;
@@ -1180,7 +1244,7 @@ case "${1:-}" in
     --restore) run_restore ;;
     --check) run_check; exit 0 ;;
     "") menu ;;
-    *) die "unknown option '$1'; run './$SELF --help' for usage" ;;
+    *) die "unknown option '$option'; run './$SELF --help' for usage" ;;
 esac
 
 echo "DONE!"

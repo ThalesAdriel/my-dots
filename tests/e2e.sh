@@ -85,6 +85,20 @@ is "no broken links in the theme" "" "$(find "$icons/WhiteSur-red-dark" -maxdept
 is "theme.lua uses it" 1 "$(grep -c 'icon_theme = "WhiteSur-red-dark"' "$XDG_CONFIG_HOME/hypr/hyprland/theme.lua")"
 config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
 
+echo "== another login screen"
+printf '[Service]\nExecStart=/bin/true\n[Install]\nAlias=display-manager.service\n' | sudo tee /usr/lib/systemd/system/lightdm.service >/dev/null
+printf '[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n' | sudo tee /usr/lib/systemd/system/ly@.service >/dev/null
+sudo systemctl disable greetd.service
+sudo systemctl enable lightdm.service
+"$repo/install.sh" --update
+is "--update leaves it alone" "enabled disabled" "$(systemctl is-enabled lightdm.service greetd.service | xargs)"
+is "--check says which one it is" 1 "$("$repo/install.sh" --check | grep -c 'warn  the login screen in use is lightdm')"
+"$repo/install.sh" --greeter <<<y
+is "--greeter takes its place" "disabled enabled" "$(systemctl is-enabled lightdm.service greetd.service | xargs)"
+sudo systemctl enable ly@tty2.service
+"$repo/install.sh" --greeter <<<y
+is "ly does not open next to it" "disabled enabled" "$(systemctl is-enabled ly@tty2.service greetd.service | xargs)"
+
 echo "== the check above can fail"
 echo 'hl.config({ general = { not_an_option = 1 } })' >"$XDG_RUNTIME_DIR/bad.lua"
 out=$(Hyprland --verify-config --config "$XDG_RUNTIME_DIR/bad.lua" 2>&1) || true
