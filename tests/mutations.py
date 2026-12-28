@@ -201,7 +201,7 @@ MUTATIONS = [
     ("red line past the round corners of the bar", "qsbar/modules/NotificationPopups.qml", "!Settings.outerCorners ? Settings.barRadius : 0", "false ? Settings.barRadius : 0", "test_qml.CriticalToast.test_a_bar_with_round_corners"),
     ("red line on a monitor without the bar", "qsbar/modules/NotificationPopups.qml", "Monitors.bar.includes(root.screen)", "true", "test_qml.CriticalToast.test_a_monitor_without_the_bar"),
     ("red line ahead of the toast", "qsbar/modules/NotificationPopups.qml", "wrapper.created && root.backingWindowVisible", "wrapper.created", "test_qml.CriticalToast.test_comes_down_with_the_toast"),
-    ("toast at its full size from the start", "qsbar/modules/NotificationPopups.qml", " || (root.integrated && !wrapper.open)", "", "test_qml.CriticalToast.test_comes_down_with_the_toast"),
+    ("toast at its full size from the start", "qsbar/modules/NotificationPopups.qml", " || (root.integrated && !wrapper.open && wrapper.more === 0)", "", "test_qml.CriticalToast.test_comes_down_with_the_toast"),
     ("toast window bigger than it needs", "qsbar/modules/NotificationPopups.qml", "return height > 0 ? Math.ceil(height) + root.barCorner + outline.thickness : 0;", "return Math.ceil(height) + root.barCorner + outline.thickness;", "test_qml.CriticalToast.test_comes_down_with_the_toast"),
     ("toast pulled from the middle of the screen", "hypr/hyprland/rules.lua", '	animation = "fade",\n', "", "test_qml.CriticalToast.test_appears_in_place"),
     ("toast without the blur of the bar", "qsbar/config/Theme.qml", 'Settings.panelBlur || Settings.barBlur ? "qsbar-blur-toast"', 'Settings.panelBlur ? "qsbar-blur-toast"', "test_qml.CriticalToast.test_appears_in_place"),
@@ -233,6 +233,16 @@ MUTATIONS = [
     ("shaders window stays", "qsbar/shaders.qml", "currentFrame > 5", "false", "test_qml.ShellStarts.test_the_shaders_are_drawn_and_it_leaves"),
     ("kept awake after the bar is gone", "qsbar/modules/HyprSync.qml", "--mode=block cat;", "--mode=block sleep 60;", "test_qml.NothingLeftBehind.test_what_the_bar_started_ends_with_it"),
     ("clipboard watched after the bar is gone", "qsbar/services/CopySound.qml", '"setpriv", "--pdeathsig", "TERM", ', "", "test_qml.NothingLeftBehind.test_what_the_bar_started_ends_with_it"),
+    ("one toast for each message", "qsbar/services/Notifications.qml", "next.findIndex(entry => root.appOf(entry) === app)", "-1", "test_qml.NotificationStacks.test_by_app_with_the_newest_first"),
+    ("critical behind another", "qsbar/services/Notifications.qml", "!notification || notification.urgency === NotificationUrgency.Critical)\n            return \"\"", "!notification)\n            return \"\"", "test_qml.NotificationStacks.test_critical_is_never_behind"),
+    ("stack does not open", "qsbar/components/NotificationStack.qml", "root.expanded && root.several", "false", "test_qml.NotificationStacks.test_opening_and_clearing_a_stack"),
+    ("only the newest is cleared", "qsbar/components/NotificationStack.qml", "root.items.slice())", "root.items.slice(0, 1))", "test_qml.NotificationStacks.test_opening_and_clearing_a_stack"),
+    ("notifications lost with the bar", "qsbar/services/Notifications.qml", "root.maxHistory).map(root.revive)", "0).map(root.revive)", "test_qml.NotificationStacks.test_there_again_after_a_restart"),
+    ("notifications readable by anyone", "qsbar/services/Notifications.qml", '"-m", "600"', '"-m", "644"', "test_qml.NotificationStacks.test_there_again_after_a_restart"),
+    ("passing notifications kept", "qsbar/services/Notifications.qml", "root.history.filter(item => !item.transient)", "root.history", "test_qml.NotificationStacks.test_there_again_after_a_restart"),
+    ("notifications always from now", "qsbar/services/Notifications.qml", "time: Number(entry.time) || Date.now()", "time: Date.now()", "test_qml.NotificationStacks.test_there_again_after_a_restart"),
+    ("notifications kept against my will", "qsbar/services/Notifications.qml", "Settings.keepNotifications ? root.history", "true ? root.history", "test_qml.NotificationStacks.test_not_kept_if_i_say_so"),
+    ("broken list stops the rest", "qsbar/services/Notifications.qml", "        } catch (error) {\n            // Empty, or cut in half.\n        }", "        } finally {\n        }", "test_qml.NotificationStacks.test_a_broken_file_is_no_problem"),
 ]
 
 

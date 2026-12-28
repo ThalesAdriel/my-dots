@@ -1,8 +1,10 @@
 """Runs the shells' QML in the real Quickshell, offscreen."""
 import hashlib
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 import time
 import unittest
@@ -1438,6 +1440,84 @@ class CriticalToast(Wayland):
         self.assertEqual(self.pictures["alone"][2], "false")
         self.assertLess(int(self.pictures["alone"][0]), 500)
         self.assertTrue(self.drawn("alone")[0])
+
+
+class NotificationStacks(Wayland):
+    """Real notifications, over a bus of their own."""
+
+    def setUp(self):
+        super().setUp()
+        address, pid = self.run_ok(["dbus-daemon", "--session", "--fork", "--print-address", "--print-pid"]).split()
+        self.addCleanup(os.kill, int(pid), signal.SIGTERM)
+        self.wayland["DBUS_SESSION_BUS_ADDRESS"] = address
+
+    @staticmethod
+    def send(app, summary, urgency=1, icon="", timeout=20000, transient=False, actions="[]"):
+        hints = f"{{'urgency': <byte {urgency}>, 'transient': <{str(transient).lower()}>}}"
+        name = "org.freedesktop.Notifications"
+        return json.dumps(["gdbus", "call", "--session", "--dest", name, "--object-path", "/org/freedesktop/Notifications", "--method", f"{name}.Notify", app, "0", icon, summary, "", actions, hints, str(timeout)])
+
+    def use(self, *steps, **settings):
+        self.target = self.copy("StackTest.qml", **settings)
+        output = self.launch(self.target / "shell.qml", TEST_STEPS="\n".join(steps), **self.wayland)
+        self.assertNotRegex(output, r"(Type|Range|Reference)Error|Binding loop")
+        return [json.loads(state) for state in re.findall(r"STATE (.*)$", output, re.M)]
+
+    def kept(self):
+        return self.settings_file(self.target / "shell.qml").with_name("notifications.json")
+
+    def test_by_app_with_the_newest_first(self):
+        states = self.use(self.send("Chat", "one"), self.send("Chat", "two"), self.send("Mail", "three"), self.send("Chat", "four"))
+        self.assertEqual([state["stacks"] for state in states], [["one"], ["two,one"], ["three", "two,one"], ["four,two,one", "three"]])
+        self.assertEqual([state["toasts"] for state in states], [["one+0"], ["two+1"], ["two+1", "three+0"], ["four+2", "three+0"]])
+        self.assertEqual(states[-1]["count"], 4)
+
+    def test_critical_is_never_behind(self):
+        states = self.use(self.send("Chat", "one", urgency=2, timeout=0), self.send("Chat", "two"), self.send("Chat", "three", urgency=2, timeout=0))
+        self.assertEqual(states[-1]["stacks"], ["three", "two", "one"])
+        self.assertEqual(states[-1]["toasts"], ["one+0", "two+0", "three+0"])
+
+    def test_opening_and_clearing_a_stack(self):
+        states = self.use(self.send("Mail", "zero"), self.send("Chat", "one"), self.send("Chat", "two"), self.send("Chat", "three"), "open", "clear")
+        one, two, three, opened, cleared = [state["height"] for state in states[1:]]
+        # An edge shows for each one behind, but not more than two.
+        self.assertEqual((two - one, three - one), (6, 12))
+        self.assertGreater(opened, one * 3)
+        self.assertTrue(states[4]["open"])
+        self.assertEqual(states[-1]["stacks"], ["zero"])
+
+    def test_there_again_after_a_restart(self):
+        picture = self.tmp / "picture.png"
+        self.use(self.send("Chat", "one", actions="['default', 'Open']"), self.send("Mail", "two", icon=str(picture)), self.send("Chat", "gone", transient=True))
+        self.assertEqual(self.kept().stat().st_mode & 0o777, 0o600)
+        first, second = self.use("wait", self.send("Chat", "three"))
+        self.assertEqual(first["stacks"], ["two", "one"])
+        # They were seen already, and what they offered to do went with the app.
+        self.assertEqual((first["toasts"], first["actions"]), ([], [0, 0]))
+        self.assertEqual(second["stacks"], ["three,one", "two"])
+        entries = json.loads(self.kept().read_text())
+        self.assertEqual([entry["summary"] for entry in entries], ["three", "two", "one"])
+        # And their time is the one of when they arrived.
+        entries[2]["time"] -= 3.5 * 3600 * 1000
+        self.kept().write_text(json.dumps(entries))
+        self.assertEqual(self.use("wait")[0]["ages"][2], "3 h")
+        self.assertEqual(self.use("clear all")[0]["count"], 0)
+        self.assertEqual(self.use("wait")[0]["count"], 0)
+
+    def test_not_kept_if_i_say_so(self):
+        self.use(self.send("Chat", "one"), "forget", "wait")
+        self.assertEqual(self.kept().read_text().strip(), "[]")
+        self.assertEqual(self.use(self.send("Chat", "two"), "wait", keepNotifications=False)[-1]["stacks"], ["two"])
+        self.assertEqual(self.kept().read_text().strip(), "[]")
+
+    def test_a_broken_file_is_no_problem(self):
+        self.use("wait")
+        for text in ("{", '{"a": 1}', '[null, 3, {}, {"summary": 5, "urgency": "x", "time": "y"}]'):
+            with self.subTest(text):
+                self.kept().write_text(text)
+                states = self.use("wait", self.send("Chat", "one"))
+                self.assertEqual(states[-1]["stacks"][0], "one")
+                self.assertIn('"summary":"one"', self.kept().read_text())
 
 
 class RightClick(Wayland):

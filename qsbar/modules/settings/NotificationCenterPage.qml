@@ -52,6 +52,12 @@ Column {
             onToggled: Notifications.doNotDisturb = !Notifications.doNotDisturb
         }
 
+        ToggleRow {
+            label: "Keep notifications after a restart"
+            checked: Settings.keepNotifications
+            onToggled: Settings.keepNotifications = !Settings.keepNotifications
+        }
+
         ButtonRow {
             label: Notifications.count > 0 ? ("Clear all notifications (" + Notifications.count + ")") : "No unread notifications"
             enabledAction: Notifications.count > 0

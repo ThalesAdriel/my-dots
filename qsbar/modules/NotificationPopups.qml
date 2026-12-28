@@ -157,9 +157,12 @@ Scope {
 
                     readonly property bool critical: wrapper.open && !wrapper.closing && card.item.critical
 
+                    // Of the same app, and there is one of them on screen already: this one comes in where that one was.
+                    readonly property int more: Notifications.coveredBy(wrapper.modelData)
+
                     // Where the card comes in from.
-                    readonly property real slideX: root.integrated ? 0 : wrapper.width
-                    readonly property real slideY: root.integrated ? -14 : 0
+                    readonly property real slideX: root.integrated || wrapper.more > 0 ? 0 : wrapper.width
+                    readonly property real slideY: root.integrated || wrapper.more > 0 ? -14 : 0
 
                     function finish(dismiss: bool): void {
                         if (wrapper.closing)
@@ -172,7 +175,7 @@ Scope {
                     width: stack.width
 
                     // Integrated ones come down from the bar like its panels.
-                    height: wrapper.closing || (root.integrated && !wrapper.open) ? 0 : wrapper.fullHeight
+                    height: wrapper.closing || (root.integrated && !wrapper.open && wrapper.more === 0) ? 0 : wrapper.fullHeight
                     clip: true
 
                     Behavior on height {
@@ -250,6 +253,7 @@ Scope {
 
                         BarNotification {
                             notification: wrapper.modelData
+                            more: wrapper.more
                             width: wrapper.width
                             onCloseRequested: wrapper.finish(true)
                         }
@@ -260,6 +264,7 @@ Scope {
 
                         NotificationCard {
                             notification: wrapper.modelData
+                            more: wrapper.more
                             width: wrapper.width
                             onCloseRequested: wrapper.finish(true)
                         }

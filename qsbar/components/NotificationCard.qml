@@ -11,7 +11,14 @@ Rectangle {
     required property var notification
     readonly property int padding: 16
 
+    // How many of the same app are behind this one.
+    property int more: 0
+
+    // A click anywhere opens the stack instead of the notification.
+    property bool stacked: false
+
     signal closeRequested
+    signal opened
 
     // A closed notification is destroyed as soon as its signal handlers return and a card can outlive that by an animation.
     readonly property bool valid: root.notification !== null && root.notification !== undefined
@@ -133,9 +140,14 @@ Rectangle {
     // First child, so everything else sits on top of it and the card only picks up clicks that missed a button or a link.
     MouseArea {
         anchors.fill: parent
-        enabled: root.defaultAction !== null
+        enabled: root.stacked || root.defaultAction !== null
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.invokeAction(root.defaultAction)
+        onClicked: {
+            if (root.stacked)
+                root.opened();
+            else
+                root.invokeAction(root.defaultAction);
+        }
     }
 
     Item {
@@ -321,7 +333,7 @@ Rectangle {
         Text {
             width: textColumn.width
             horizontalAlignment: Text.AlignRight
-            text: root.valid ? Notifications.ageLabel(root.notification) : ""
+            text: (root.more > 0 ? "+" + root.more + " · " : "") + (root.valid ? Notifications.ageLabel(root.notification) : "")
             color: Theme.textMuted
             font.family: Theme.sansFamily
             font.pixelSize: Theme.fontSizeSmall

@@ -32,6 +32,7 @@ BarPopup {
 
         // Hiding the panel does not send the pointer anywhere.
         root.hoveredAction = null;
+        root.openStack = "";
 
         // The list below already carries everything.
         if (root.shown) {
@@ -102,6 +103,10 @@ BarPopup {
             }
         }
     }
+
+    // The app whose notifications are all on show, and whether they are on their way in or out.
+    property string openStack: ""
+    property bool unfolding: false
 
     // Whichever action button the pointer is over, or null.
     property var hoveredAction: null
@@ -447,7 +452,10 @@ BarPopup {
 
             height: Notifications.count === 0 ? 140 : Math.min(notificationList.contentHeight, 380)
 
+            // A stack that opens already moves by itself.
             Behavior on height {
+                enabled: !root.unfolding
+
                 NumberAnimation {
                     duration: Theme.durationBase
                     easing.type: Easing.Bezier
@@ -486,18 +494,22 @@ BarPopup {
                 spacing: 10
                 boundsBehavior: Flickable.StopAtBounds
 
-                // Newest first, and wrapped so an arriving or dismissed notification does not rebuild every card in the list.
+                // Newest first, and by name, so an arriving or dismissed notification does not rebuild every stack in the list.
                 model: ScriptModel {
-                    values: Notifications.history
+                    values: Notifications.stackKeys
                 }
 
-                delegate: NotificationCard {
-                    required property var modelData
+                delegate: NotificationStack {
+                    id: stack
 
-                    notification: modelData
+                    required property string modelData
+
+                    items: Notifications.stacks[stack.modelData] || []
+                    expanded: root.openStack === stack.modelData
                     width: notificationList.width
 
-                    onCloseRequested: modelData.dismiss()
+                    onToggled: root.openStack = stack.expanded ? "" : stack.modelData
+                    onMovingChanged: root.unfolding = stack.moving
                 }
             }
         }

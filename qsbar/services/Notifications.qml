@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Services.Notifications
 import "root:/config"
 import "root:/services"
@@ -41,9 +42,30 @@ Singleton {
     property var popups: []
     property var arrivals: ({})
 
+    // By app, how many toasts the one on screen has taken the place of.
+    property var covered: ({})
+
+    // What was in the list when the bar was last closed, newest first. The apps do not hear about these anymore, so there is nothing to click in them but a link.
+    property var saved: []
+    property bool savedRead: false
+
     readonly property var tracked: server.trackedNotifications ? server.trackedNotifications.values : []
-    readonly property var history: root.tracked.slice().reverse()
-    readonly property int count: root.tracked.length
+    readonly property var history: root.tracked.slice().reverse().concat(root.saved.slice(0, Math.max(root.maxHistory - root.tracked.length, 0)))
+    readonly property int count: root.history.length
+
+    // The history with one entry for each app, { key: [notification] }, and the keys from the newest.
+    readonly property var stacks: {
+        const found = {};
+        for (const notification of root.history) {
+            const app = root.appOf(notification);
+            const key = app !== "" ? "app " + app : "one " + notification.id;
+            if (found[key] === undefined)
+                found[key] = [];
+            found[key].push(notification);
+        }
+        return found;
+    }
+    readonly property var stackKeys: Object.keys(root.stacks)
     readonly property date now: clock.date
 
     onDoNotDisturbChanged: {
@@ -89,24 +111,53 @@ Singleton {
         return true;
     }
 
+    // Whose stack it goes on, or "" for none: something critical is never left behind another.
+    function appOf(notification: var): string {
+        if (!notification || notification.urgency === NotificationUrgency.Critical)
+            return "";
+        return notification.desktopEntry || notification.appName;
+    }
+
+    // One toast for each app: the new one takes the place of the one before, which stays in the list.
     function pushPopup(notification: var): void {
         if (!notification || root.popups.indexOf(notification) !== -1)
             return;
 
+        const app = root.appOf(notification);
         const next = root.popups.slice();
-        next.push(notification);
+        const place = app !== "" ? next.findIndex(entry => root.appOf(entry) === app) : -1;
+        const before = next[place];
+        if (before === undefined)
+            next.push(notification);
+        else
+            next[place] = notification;
+        root.cover(app, before === undefined ? 0 : root.coveredBy(notification) + 1);
         root.popups = next.length > root.maxPopups ? next.slice(next.length - root.maxPopups) : next;
+        if (before !== undefined && before.transient)
+            before.expire();
     }
 
     function removePopup(notification: var): void {
         if (root.popups.indexOf(notification) === -1)
             return;
         root.popups = root.popups.filter(entry => entry !== notification);
+        root.cover(root.appOf(notification), 0);
+    }
+
+    function cover(app: string, count: int): void {
+        if ((root.covered[app] || 0) === count)
+            return;
+        root.covered = Object.assign({}, root.covered, { [app]: count });
+    }
+
+    function coveredBy(notification: var): int {
+        return root.covered[root.appOf(notification)] || 0;
     }
 
     function clearPopups(): void {
         if (root.popups.length > 0)
             root.popups = [];
+        root.covered = {};
     }
 
     // The toast ran out on its own.
@@ -130,6 +181,7 @@ Singleton {
         const times = Object.assign({}, root.arrivals);
         times[notification.id] = Date.now();
         root.arrivals = times;
+        saveTimer.restart();
     }
 
     // An app replacing a notification reuses the same object and id.
@@ -159,19 +211,68 @@ Singleton {
 
     function dismissAll(): void {
         root.clearPopups();
+        root.saved = [];
         for (const item of root.tracked.slice())
             item.dismiss();
+    }
+
+    // Only what still means something without the app: a picture it sent inline is gone with the bar.
+    function describe(notification: var): var {
+        const image = String(notification.image);
+        return {
+            appName: root.clampText(notification.appName),
+            desktopEntry: root.clampText(notification.desktopEntry),
+            appIcon: root.clampText(notification.appIcon),
+            image: image.startsWith("/") || image.startsWith("file://") || image.startsWith(root.iconHandle) ? root.clampText(image) : "",
+            summary: root.clampText(notification.summary),
+            body: root.clampText(notification.body),
+            urgency: notification.urgency,
+            time: root.arrivalOf(notification)
+        };
+    }
+
+    // A notification out of its description, with everything the cards ask one for.
+    function revive(entry: var, index: int): var {
+        const text = key => typeof entry[key] === "string" ? entry[key] : "";
+        const notification = {
+            id: "saved " + index,
+            appName: text("appName"),
+            desktopEntry: text("desktopEntry"),
+            appIcon: text("appIcon"),
+            image: text("image"),
+            summary: text("summary"),
+            body: text("body"),
+            urgency: [NotificationUrgency.Low, NotificationUrgency.Critical].includes(entry.urgency) ? entry.urgency : NotificationUrgency.Normal,
+            time: Number(entry.time) || Date.now(),
+            actions: [],
+            dismiss: () => root.saved = root.saved.filter(item => item !== notification)
+        };
+        return notification;
+    }
+
+    function restore(text: string): void {
+        let entries = [];
+        try {
+            entries = JSON.parse(text);
+        } catch (error) {
+            // Empty, or cut in half.
+        }
+        if (Settings.keepNotifications && Array.isArray(entries))
+            root.saved = entries.filter(entry => entry && typeof entry === "object").slice(0, root.maxHistory).map(root.revive);
+        root.savedRead = true;
+    }
+
+    onHistoryChanged: saveTimer.restart()
+
+    function arrivalOf(notification: var): double {
+        return notification.time || root.arrivals[notification.id] || Date.now();
     }
 
     function ageLabel(notification: var): string {
         if (!notification)
             return "";
 
-        const stamp = root.arrivals[notification.id];
-        if (stamp === undefined)
-            return "now";
-
-        const minutes = Math.floor((root.now.getTime() - stamp) / 60000);
+        const minutes = Math.floor((root.now.getTime() - root.arrivalOf(notification)) / 60000);
         if (minutes < 1)
             return "now";
         if (minutes < 60)
@@ -385,6 +486,53 @@ Singleton {
             else if (data === "0")
                 root.fullscreenActive = false;
         }
+    }
+
+    // Not on the spot, as they often come and go in a row.
+    Timer {
+        id: saveTimer
+
+        interval: 500
+        onTriggered: {
+            if (!root.savedRead || !Settings.loaded) {
+                saveTimer.restart();
+                return;
+            }
+            savedFile.setText(JSON.stringify(Settings.keepNotifications ? root.history.filter(item => !item.transient).map(root.describe) : []));
+        }
+    }
+
+    Connections {
+        target: Settings
+
+        function onKeepNotificationsChanged(): void {
+            saveTimer.restart();
+        }
+    }
+
+    FileView {
+        id: savedFile
+
+        // Whether to read it at all is a setting.
+        path: Settings.loaded ? Quickshell.statePath("notifications.json") : ""
+        printErrors: false
+
+        onLoaded: {
+            if (!root.savedRead)
+                root.restore(savedFile.text());
+        }
+        onLoadFailed: {
+            if (Settings.loaded)
+                savedCreator.running = true;
+        }
+    }
+
+    // They may be private. A file keeps its permissions when it is written again.
+    Process {
+        id: savedCreator
+
+        command: ["install", "-D", "-m", "600", "/dev/null", Quickshell.statePath("notifications.json")]
+        onExited: root.savedRead = true
     }
 
     SystemClock {

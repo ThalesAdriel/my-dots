@@ -11,6 +11,9 @@ Item {
 
     required property var notification
 
+    // How many of the same app this one has taken the place of.
+    property int more: 0
+
     signal closeRequested
 
     // A closed notification is destroyed as soon as its handlers return and this card can outlive that by an animation.
@@ -333,7 +336,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
 
                 textFormat: Text.PlainText
-                text: root.age === "" ? "" : "· " + root.age
+                text: (root.age === "" ? "" : "· " + root.age) + (root.more > 0 ? " · +" + root.more : "")
                 color: Theme.textMuted
                 font.family: Theme.sansFamily
                 font.pixelSize: Theme.fontSizeSmall

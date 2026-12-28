@@ -76,6 +76,9 @@ Singleton {
     property alias notificationSeconds: adapter.notificationSeconds
     property alias dndOnFullscreen: adapter.dndOnFullscreen
 
+    // The list of the control center is there again after the bar, or the computer, restarts.
+    property alias keepNotifications: adapter.keepNotifications
+
     // Copy sound effects.
     property alias copySoundEnabled: adapter.copySoundEnabled
     property alias copySoundVolume: adapter.copySoundVolume
@@ -229,6 +232,7 @@ Singleton {
         adapter.notificationHeight = 64;
         adapter.notificationSeconds = 10;
         adapter.dndOnFullscreen = false;
+        adapter.keepNotifications = true;
         adapter.copySoundEnabled = false;
         adapter.copySoundVolume = 0.45;
         adapter.copySoundPreset = "pencil";
@@ -354,6 +358,7 @@ Singleton {
             property int notificationHeight: 64
             property int notificationSeconds: 10
             property bool dndOnFullscreen: false
+            property bool keepNotifications: true
 
             property bool copySoundEnabled: false
             property real copySoundVolume: 0.45
