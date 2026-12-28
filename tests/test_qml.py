@@ -374,11 +374,19 @@ class NothingLeftBehind(Wayland):
         settings.write_text(json.dumps({"keepAwake": True, "copySoundEnabled": True}))
         bar = self.start("qsbar")
         self.wait(lambda: pids.exists() and len(pids.read_text().split()) == 2, "they did not start")
-        started = [Path("/proc", pid) for pid in pids.read_text().split()]
-        self.assertTrue(all(process.exists() for process in started))
+        started = pids.read_text().split()
+        self.assertTrue(all(map(self.runs, started)))
         bar.kill()
         bar.wait()
-        self.wait(lambda: not any(process.exists() for process in started), "still there without the bar")
+        self.wait(lambda: not any(map(self.runs, started)), "still there without the bar")
+
+    @staticmethod
+    def runs(pid):
+        # In a container what ends without a parent can stay listed as a zombie.
+        try:
+            return Path("/proc", pid, "stat").read_text().rpartition(")")[2].split()[0] != "Z"
+        except FileNotFoundError:
+            return False
 
     def wait(self, done, problem):
         deadline = time.monotonic() + 8
