@@ -46,13 +46,14 @@ Column {
         }
 
         Repeater {
-            model: StartupApps.entries
+            // Only how many, as a change to one of them would build every row again and its toggle would not get to move.
+            model: StartupApps.entries.length
 
             delegate: Item {
                 id: entryRow
 
-                required property var modelData
                 required property int index
+                readonly property var modelData: StartupApps.entries[entryRow.index]
 
                 readonly property bool hit: SettingsContext.shows(entryRow, entryRow.modelData.name + " " + entryRow.modelData.command)
 
@@ -76,46 +77,19 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
 
-                    // Enabled toggle switch
-                    Rectangle {
-                        id: switchTrack
+                    Toggle {
+                        id: enabledToggle
 
                         anchors.verticalCenter: parent.verticalCenter
                         width: 34
                         height: 18
-                        radius: Theme.pill(18)
-                        color: entryRow.modelData.enabled ? Theme.accent : Theme.fillTrack
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: Theme.durationFast
-                            }
-                        }
-
-                        Rectangle {
-                            width: 14
-                            height: 14
-                            radius: Theme.pill(14)
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: entryRow.modelData.enabled ? parent.width - width - 2 : 2
-                            color: Theme.textPrimary
-
-                            Behavior on x {
-                                NumberAnimation {
-                                    duration: Theme.durationFast
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: StartupApps.toggle(entryRow.index)
-                        }
+                        checked: entryRow.modelData.enabled
+                        onToggled: StartupApps.toggle(entryRow.index)
                     }
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - switchTrack.width - 10
+                        width: parent.width - enabledToggle.width - 10
                         spacing: 2
 
                         Text {

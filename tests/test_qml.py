@@ -1155,6 +1155,37 @@ class BatteryWarnings(Qml):
         self.assertEqual(silence, [("Battery", "true"), ("Battery", "false"), ("Mail", "false")])
 
 
+class Toggles(Qml):
+    def test_squash_and_stretch(self):
+        output = self.launch(self.copy("ToggleTest.qml") / "shell.qml", QT_QPA_PLATFORM="offscreen")
+        self.assertNotIn("TypeError", output)
+        frames = {}
+        for step, *place in re.findall(r"KNOB (\w+) (\S+) (\S+) (\S+) (\S+)", output):
+            frames.setdefault(step, []).append(tuple(float(value) for value in place))
+        # It opens where it is, without moving.
+        self.assertEqual(set(frames["born"]), {(23, 3, 18, 18)})
+        # The size of the track and of the knob, the gap around it and the side it goes to.
+        for step, track, size, gap, right in (("off", 44, 18, 3, False), ("on", 44, 18, 3, True), ("startup", 34, 14, 2, True)):
+            with self.subTest(step=step):
+                self.assertIn(step, frames)
+                knob = frames[step]
+                self.assertEqual(knob[-1], (track - gap - size if right else gap, gap, size, size))
+                widths = [width for _, _, width, _ in knob]
+                longest, shortest = widths.index(max(widths)), widths.index(min(widths))
+                self.assertGreater(widths[longest], size * 1.25)
+                self.assertLess(widths[shortest], size * 0.9)
+                self.assertLess(longest, shortest)
+                # Squashed against the end.
+                x, _, width, _ = knob[shortest]
+                self.assertAlmostEqual(x + width if right else x, track - gap if right else gap)
+                for x, y, width, height in knob:
+                    self.assertAlmostEqual(width * height, size * size)
+                    self.assertGreaterEqual(x, gap - 0.001)
+                    self.assertLessEqual(x + width, track - gap + 0.001)
+                    self.assertGreaterEqual(y, 0)
+        self.assertIn("LEFT null", output)
+
+
 class RightClick(Wayland):
     def click(self, icon, devices="[]"):
         target = self.tmp / "qsbar"
