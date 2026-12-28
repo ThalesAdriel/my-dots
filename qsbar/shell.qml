@@ -51,6 +51,9 @@ ShellRoot {
     KeyboardLock {
     }
 
+    BatteryWarnings {
+    }
+
     // The idle timeouts and game options go out to hypridle and Hyprland as files.
     HyprSync {
     }

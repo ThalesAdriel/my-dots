@@ -41,6 +41,11 @@ Singleton {
     property alias showBattery: adapter.showBattery
     property alias showBatteryPercent: adapter.showBatteryPercent
     property alias batteryPercentStyle: adapter.batteryPercentStyle
+
+    // Toasts at 20, 10 and 5%, and suspending at 5%.
+    property alias batteryWarnings: adapter.batteryWarnings
+    property alias batterySuspend: adapter.batterySuspend
+
     property alias showRecording: adapter.showRecording
     property alias showKeyboardLock: adapter.showKeyboardLock
     property alias showNightLight: adapter.showNightLight
@@ -190,6 +195,8 @@ Singleton {
         adapter.showBattery = false;
         adapter.showBatteryPercent = false;
         adapter.batteryPercentStyle = "right";
+        adapter.batteryWarnings = true;
+        adapter.batterySuspend = false;
         adapter.showRecording = false;
         adapter.showKeyboardLock = false;
         adapter.showNightLight = true;
@@ -300,6 +307,8 @@ Singleton {
             property bool showBattery: false
             property bool showBatteryPercent: false
             property string batteryPercentStyle: "right"
+            property bool batteryWarnings: true
+            property bool batterySuspend: false
             property bool showRecording: false
             property bool showKeyboardLock: false
             property bool showNightLight: true

@@ -124,6 +124,20 @@ Column {
         }
 
         ToggleRow {
+            label: "Warn when the battery is running out (20%, 10% and 5%)"
+            applies: Battery.present
+            checked: Settings.batteryWarnings
+            onToggled: Settings.batteryWarnings = !Settings.batteryWarnings
+        }
+
+        ToggleRow {
+            label: "Suspend at 5%"
+            applies: Battery.present
+            checked: Settings.batterySuspend
+            onToggled: Settings.batterySuspend = !Settings.batterySuspend
+        }
+
+        ToggleRow {
             label: "Limit maximum battery charge (30%–80%)"
             applies: Battery.present && Battery.limitSupported
             checked: Battery.limitEnabled

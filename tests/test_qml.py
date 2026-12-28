@@ -66,6 +66,11 @@ class Qml(Sandbox):
         saved.write_text(json.dumps(settings))
         return target
 
+    def swap(self, file, old, new):
+        text = file.read_text()
+        self.assertIn(old, text)
+        file.write_text(text.replace(old, new))
+
 
 class BrightnessOption(Qml):
     def setUp(self):
@@ -846,6 +851,66 @@ class BatteryIcon(Wayland):
     def test_percentage_inside_moves_the_icon_out(self):
         self.assertEqual(self.icon("inside", BAT0=self.battery("Not charging", 80), AC={"type": "Mains", "online": 1}), "plug outside")
         self.assertEqual(self.icon("inside", BAT0=self.battery("Charging", 50), AC={"type": "Mains", "online": 1}), "bolt outside")
+
+
+class BatteryWarnings(Qml):
+    def told(self, *steps, warn=True, suspend=False, level=60):
+        """The notifications and whether it suspended, after taking the battery through each "status percentage charger"."""
+        power, log = self.tmp / "power", self.tmp / "log"
+        log.write_text("")
+        for name, files in {"BAT0": {"type": "Battery", "status": "Discharging", "capacity": level}, "AC": {"type": "Mains", "online": 0}}.items():
+            (power / name).mkdir(parents=True, exist_ok=True)
+            for file, value in files.items():
+                (power / name / file).write_text(f"{value}\n")
+        target = self.copy("WarningsTest.qml", batteryWarnings=warn, batterySuspend=suspend)
+        self.swap(target / "services/Battery.qml", "/sys/class/power_supply/", f"{power}/")
+        self.swap(target / "modules/BatteryWarnings.qml", "interval: 30000", "interval: 900")
+        self.stub("notify-send", f'for text; do :; done\necho "$*" >> "{log}"\n')
+        self.write("hypr/hyprland/scripts/power.sh", f'echo "$1" >> "{log}"\n')
+        self.output = self.launch(target / "shell.qml", QT_QPA_PLATFORM="offscreen", TEST_POWER=str(power), TEST_STEPS=",".join(steps))
+        self.lines = log.read_text().splitlines()
+        return [int(match[1]) if (match := re.search(r"Battery at (\d+)%", line)) else line for line in self.lines]
+
+    @staticmethod
+    def draining(*levels):
+        return [f"Discharging {level} 0" for level in levels]
+
+    def test_once_at_each_line(self):
+        self.assertEqual(self.told(*self.draining(50, 21, 20, 19, 20, 12, 10, 11, 10, 6, 5, 3)), [20, 10, 5])
+        self.assertTrue(all("-a Battery -u critical" in line for line in self.lines), self.lines)
+
+    def test_already_low_at_login(self):
+        self.assertEqual(self.told(*self.draining(8, 7)), [8])
+        # With nobody asking for it, and no icon on the bar.
+        self.assertEqual(self.told(level=8), [8])
+        self.assertIn("READING true", self.output)
+
+    def test_around_the_line(self):
+        self.assertEqual(self.told(*self.draining(19, 21, 19)), [19])
+
+    def test_the_charger_starts_over(self):
+        self.assertEqual(self.told("Discharging 15 0", "Charging 15 1", "Discharging 15 0"), [15, 15])
+
+    def test_nothing_while_it_charges(self):
+        self.assertEqual(self.told("Charging 8 1", "Charging 4 1", suspend=True), [])
+
+    def test_turned_off(self):
+        self.assertEqual(self.told(*self.draining(20, 10, 5), warn=False), [])
+        self.assertIn("READING false", self.output)
+
+    def test_suspends_at_the_last_line(self):
+        self.assertEqual(self.told(*self.draining(6, 5), suspend=True), [6, 5, "suspend"])
+        self.assertIn("Suspending in 30 seconds", self.lines[1])
+        # Also without the warnings, and awake again it is my call.
+        self.assertEqual(self.told(*self.draining(5, 5, 5, 5, 5, 4, 4), warn=False, suspend=True), [5, "suspend"])
+
+    def test_the_charger_arrives_in_time(self):
+        self.assertEqual(self.told("Discharging 5 0", "Charging 5 1", suspend=True), [5])
+
+    def test_not_silenced(self):
+        self.told()
+        silence = re.findall(r"SILENCE (\w+) \d+ (\w+)", self.output)
+        self.assertEqual(silence, [("Battery", "true"), ("Battery", "false"), ("Mail", "false")])
 
 
 class RightClick(Wayland):

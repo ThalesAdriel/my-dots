@@ -73,7 +73,14 @@ Singleton {
         return root.normalTimeout;
     }
 
-    function shouldPopup(): bool {
+    // Nobody asks for silence to have the computer go off in the middle of something.
+    function batteryRunningOut(notification: var): bool {
+        return notification !== undefined && notification.appName === "Battery" && notification.urgency === NotificationUrgency.Critical;
+    }
+
+    function shouldPopup(notification: var): bool {
+        if (root.batteryRunningOut(notification))
+            return true;
         // The control center lists everything already.
         if (root.doNotDisturb || UiState.controlCenterOpen)
             return false;
@@ -128,7 +135,7 @@ Singleton {
     // An app replacing a notification reuses the same object and id.
     function refresh(notification: var): void {
         root.markArrival(notification);
-        if (root.shouldPopup())
+        if (root.shouldPopup(notification))
             root.pushPopup(notification);
     }
 
@@ -200,7 +207,9 @@ Singleton {
         "audio-volume-high": Glyphs.volumeHigh,
         "audio-input-microphone": Glyphs.microphone,
         "microphone-sensitivity-muted": Glyphs.microphoneMuted,
-        "display-brightness": Glyphs.sun
+        "display-brightness": Glyphs.sun,
+        "battery-low": Glyphs.batteryLevels[1],
+        "battery-caution": Glyphs.batteryLevels[0]
     })
 
     // The name behind whatever a notification points at, or "" for a picture rather than a name.
@@ -454,7 +463,7 @@ Singleton {
                     old.expire();
             }
 
-            if (root.shouldPopup())
+            if (root.shouldPopup(notification))
                 root.pushPopup(notification);
         }
     }

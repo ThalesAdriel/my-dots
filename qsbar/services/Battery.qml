@@ -14,7 +14,11 @@ Singleton {
     // Set while BatteryPanel or the Power settings page is open so polling stays active
     // even if the bar battery indicator is hidden.
     property bool watching: false
-    readonly property bool active: Settings.showBattery || root.watching
+    readonly property bool guarded: root.present && (Settings.batteryWarnings || Settings.batterySuspend)
+    readonly property bool active: Settings.showBattery || root.watching || root.guarded
+
+    // Everything below was read again, all of it from the same moment.
+    signal measured
 
     property bool probed: false
     property bool present: false
@@ -466,7 +470,10 @@ exit 127`
         command: ["sh", "-c", root.probeScript, "qsbar-battery"]
 
         stdout: StdioCollector {
-            onStreamFinished: root.parseProbe(this.text)
+            onStreamFinished: {
+                root.parseProbe(this.text);
+                root.measured();
+            }
         }
     }
 
@@ -502,7 +509,7 @@ exit 127`
     }
 
     Timer {
-        interval: root.watching ? 3000 : (!root.probed ? 5000 : (root.present ? 15000 : 60000))
+        interval: root.watching ? 3000 : (!root.probed ? 5000 : (root.present && Settings.showBattery ? 15000 : 60000))
         running: root.active
         repeat: true
         onTriggered: root.refresh()
