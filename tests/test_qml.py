@@ -639,10 +639,13 @@ class DesktopPictures(Wayland):
         self.screens = self.tmp / "screens"
         self.screens.mkdir()
         self.asked = self.tmp / "asked"
-        # Not up yet the first time it is asked, like at login.
+        # Not up yet the first time the screens are filled, like at login. The bar also asks for itself, before or after that.
         self.stub(
             "awww",
-            f"""[ -e "{self.tmp}/up" ] || {{ touch "{self.tmp}/up"; exit 1; }}
+            f"""if [ ! -e "{self.tmp}/up" ] && grep -aqs fill-wallpaper /proc/$PPID/cmdline; then
+    touch "{self.tmp}/up"
+    exit 1
+fi
 cd "{self.screens}"
 if [ "$1" = query ]; then
     for screen in *; do echo ": $screen: 1920x1080, scale: 1, currently displaying: $(cat "$screen")"; done

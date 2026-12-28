@@ -15,8 +15,9 @@ ShellRoot {
     onLoadedChanged: {
         Wallpaper.init();
         for (const [every, passed, name] of [[30, 29, "soon"], [30, 30, "on time"], [30, -5, "clock set back"], [180, 60, "not yet"]]) {
-            Settings.wallpaperEvery = every;
+            // The last change first, as in setEvery, or it would be long overdue and change right here.
             Settings.wallpaperChangedAt = Date.now() - passed * 60000 + 1000;
+            Settings.wallpaperEvery = every;
             console.log("DUE " + name + "=" + Wallpaper.isDue(new Date()));
         }
         Settings.wallpaperEvery = 1440;
@@ -25,8 +26,8 @@ ShellRoot {
         console.log("DUE next day=" + Wallpaper.isDue(new Date(2026, 5, 11, 0, 0)));
 
         Settings.wallpaperShuffle = Quickshell.env("TEST_SHUFFLE") === "yes";
-        Settings.wallpaperEvery = Number(Quickshell.env("TEST_EVERY") || 0);
         Settings.wallpaperChangedAt = Date.now() - Number(Quickshell.env("TEST_PASSED") || 0) * 60000;
+        Settings.wallpaperEvery = Number(Quickshell.env("TEST_EVERY") || 0);
         if (Quickshell.env("TEST_PLUG"))
             Quickshell.execDetached(["sh", "-c", "sleep 1; swaymsg create_output"]);
     }
