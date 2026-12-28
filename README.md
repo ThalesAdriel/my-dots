@@ -36,7 +36,7 @@ Or pass an option directly:
 | `--config` | Syncs dotfiles into `~/.config` (backing up replaced files to `~/.config_backup_*`) and installs `quickgreet` |
 | `--full` | Full setup: fonts, programs, configs, login screen, services, and post-install fixes. It finds out what this computer needs (graphics driver, Bluetooth, keyboard, icons...), shows it and asks only once |
 | `--greeter` | Installs/updates only the `quickgreet` login screen (`/usr/share/quickgreet`) and enables `greetd` |
-| `--theme` | Installs the [WhiteSur](https://github.com/vinceliuice/WhiteSur-icon-theme) icon theme in red, the one I use, and turns it on (`--full` does it too, unless you already have icons of your own) |
+| `--theme [color]` | Installs the [WhiteSur](https://github.com/vinceliuice/WhiteSur-icon-theme) icon theme and turns it on, in the color you pick: `red` (the one I use), `blue`, `purple`, `pink`, `orange`, `yellow`, `green`, `grey` or `nord` (`--full` does it too, unless you already have icons of your own) |
 | `--update` | Updates the dotfiles, keeping your local settings and a backup of the replaced files in `~/.config_backup_update` |
 | `--restore` | Puts back the files saved in one of the backups; what it replaces goes to a new backup |
 | `--check` | Looks for missing packages, disabled services and config errors, and says how to fix them, without changing anything |

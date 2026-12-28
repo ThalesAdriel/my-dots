@@ -74,8 +74,8 @@ is "different keyboards are noticed" 1 "$("$repo/install.sh" --check | grep -c '
 printf 'layout=us\nvariant=intl\n' >/var/lib/quickgreet/keyboard
 
 echo "== --theme"
-# Enter keeps the alternative icons, then pacman asks before it installs gtk-update-icon-cache.
-"$repo/install.sh" --theme <<<$'\ny'
+# Enter keeps red and the alternative icons, then pacman asks before it installs gtk-update-icon-cache.
+"$repo/install.sh" --theme <<<$'\n\ny'
 icons="$HOME/.local/share/icons"
 is "icon theme installed" "Name=WhiteSur-red-dark" "$(grep '^Name=' "$icons/WhiteSur-red-dark/index.theme")"
 is "folder icon is there" yes "$([ -s "$icons/WhiteSur-red-dark/places/scalable/folder.svg" ] && echo yes)"
@@ -84,6 +84,18 @@ is "file manager icon is the alternative one" 5c681c6744e8b15c214a3df839a4d370fc
 is "no broken links in the theme" "" "$(find "$icons/WhiteSur-red-dark" -maxdepth 2 -xtype l)"
 is "theme.lua uses it" 1 "$(grep -c 'icon_theme = "WhiteSur-red-dark"' "$XDG_CONFIG_HOME/hypr/hyprland/theme.lua")"
 config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+
+red=$(sha256sum "$icons/WhiteSur-red-dark/places/scalable/folder.svg" | cut -d' ' -f1)
+seen=$red
+# The one without a name of its own, and one of the others.
+for color in blue purple; do
+    "$repo/install.sh" --theme "$color"
+    name=$(sed -n 's/.*icon_theme = "\(.*\)".*/\1/p' "$XDG_CONFIG_HOME/hypr/hyprland/theme.lua")
+    is "$color icons installed" "Name=$name" "$(grep '^Name=' "$icons/$name/index.theme")"
+    folder=$(sha256sum "$icons/$name/places/scalable/folder.svg" | cut -d' ' -f1)
+    is "$color folders are not the ones before" no "$(grep -q "$folder" <<<"$seen" && echo yes || echo no)"
+    seen="$seen $folder"
+done
 
 echo "== another login screen"
 printf '[Service]\nExecStart=/bin/true\n[Install]\nAlias=display-manager.service\n' | sudo tee /usr/lib/systemd/system/lightdm.service >/dev/null

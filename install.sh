@@ -137,10 +137,13 @@ WANT_THEME=no
 WANT_LOGIN=yes
 WANT_NETWORK=yes
 UNATTENDED=no
+ON_TERMINAL=no
+[ ! -t 1 ] || ON_TERMINAL=yes
 SYNC_MODE=install
 OWN_ICONS=""
 OTHER_LOGIN=""
 OTHER_NETWORK=""
+CHANGES=""
 KB_LAYOUT=""
 KB_VARIANT=""
 
@@ -148,8 +151,22 @@ KB_VARIANT=""
 THEME_REPO=https://github.com/vinceliuice/WhiteSur-icon-theme
 THEME_TAG=2026-09-10
 THEME_COMMIT=73d8040da51a9ed74e47c7366e7e9ff437601a5c
-THEME_NAME=WhiteSur-red-dark
 THEME_ALTERNATIVE=--alternative
+THEME_COLOR=red
+
+# The name of each color of the WhiteSur folders, and the color itself, to show it.
+THEME_COLORS="
+red 254;129;128
+blue 118;204;246
+purple 231;145;242
+pink 254;133;189
+orange 254;174;112
+yellow 254;212;133
+green 179;237;150
+grey 143;143;143
+nord 120;127;143
+"
+
 DRY_RUN=no
 
 die() {
@@ -183,17 +200,55 @@ ask_bluetooth() {
     fi
 }
 
+# find_color <name or number>
+find_color() {
+    echo "$THEME_COLORS" | awk -v pick="$1" 'NF { n++ } NF && (pick == n || pick == $1) { print $1, $2; exit }'
+}
+
+color_names() {
+    echo "$THEME_COLORS" | cut -d' ' -f1 | xargs
+}
+
+# A block of the color itself.
+swatch() {
+    [ "$ON_TERMINAL" = no ] || printf '\033[48;2;%sm    \033[0m ' "$(find_color "$1" | cut -d' ' -f2)"
+}
+
+# ask_theme [what happens without WhiteSur, for who can say no]
 ask_theme() {
-    if confirm "Install the WhiteSur icon theme (red) and use it?" "$WANT_THEME"; then
-        WANT_THEME=yes
-        ask_alternative
-    else
-        WANT_THEME=no
+    without=${1:-}
+    default=$THEME_COLOR
+    echo "WhiteSur icons, by the color of the folders:"
+    number=0
+    for color in $(color_names); do
+        number=$((number + 1))
+        echo "  $number) $(swatch "$color")$color"
+    done
+    if [ -n "$without" ]; then
+        echo "  0) none, $without"
+        [ "$WANT_THEME" = yes ] || default=0
     fi
+
+    while :; do
+        printf 'Which one? [%s]: ' "$default"
+        read -r reply || echo
+        reply=${reply:-$default}
+        if [ "$reply" = 0 ] && [ -n "$without" ]; then
+            WANT_THEME=no
+            return
+        fi
+        color=$(find_color "$reply")
+        [ -z "$color" ] || break
+        echo "  there is no \"$reply\""
+    done
+    WANT_THEME=yes
+    THEME_COLOR=${color% *}
+    ask_alternative
 }
 
 ask_alternative() {
-    confirm "Use the alternative app icons instead of the macOS ones (recommended)?" yes || THEME_ALTERNATIVE=
+    THEME_ALTERNATIVE=
+    ! confirm "Use the alternative app icons instead of the macOS ones (recommended)?" yes || THEME_ALTERNATIVE=--alternative
 }
 
 vconsole() {
@@ -668,21 +723,32 @@ refresh_greeter() {
 
 # Into ~/.local/share/icons. Returns 1 on failure, so --full can go on without the theme.
 install_theme() {
-    echo "==> Installing the WhiteSur icon theme"
+    echo "==> Installing the WhiteSur icon theme, in $THEME_COLOR"
     have git || { echo "  git is not installed, skipping"; return 1; }
     have gtk-update-icon-cache || install_packages gtk-update-icon-cache || return 1
+
+    # Its installer calls the blue one default, and leaves it out of the name.
+    case "$THEME_COLOR" in
+        blue) set -- default WhiteSur ;;
+        *) set -- "$THEME_COLOR" "WhiteSur-$THEME_COLOR" ;;
+    esac
+    if grep -q 'color_scheme = "prefer-light"' "$CONFIG_DIR/hypr/hyprland/theme.lua" 2>/dev/null; then
+        set -- "$1" "$2-light"
+    else
+        set -- "$1" "$2-dark"
+    fi
 
     theme_dir=$(mktemp -d)
     if git -c advice.detachedHead=false clone -q --depth 1 --branch "$THEME_TAG" "$THEME_REPO" "$theme_dir/src" &&
         [ "$(git -C "$theme_dir/src" rev-parse HEAD)" = "$THEME_COMMIT" ] &&
-        bash "$theme_dir/src/install.sh" --dest "${XDG_DATA_HOME:-$HOME/.local/share}/icons" --theme red $THEME_ALTERNATIVE >/dev/null; then
+        bash "$theme_dir/src/install.sh" --dest "${XDG_DATA_HOME:-$HOME/.local/share}/icons" --theme "$1" $THEME_ALTERNATIVE >/dev/null; then
         rm -rf "$theme_dir"
     else
         rm -rf "$theme_dir"
-        echo "  could not install $THEME_NAME" >&2
+        echo "  could not install $2" >&2
         return 1
     fi
-    use_theme "$THEME_NAME"
+    use_theme "$2"
 }
 
 # theme.lua is what qsbar's Settings and Hyprland read, xsettingsd.conf is for X11 apps.
@@ -837,6 +903,18 @@ detect_icons() {
     fi
 }
 
+# The color of the WhiteSur in use, so that Enter keeps it.
+detect_color() {
+    color=$(current_icons)
+    case "$color" in
+        WhiteSur | WhiteSur-dark | WhiteSur-light) color=blue ;;
+        WhiteSur-*) color=${color#WhiteSur-} ;;
+        *) return 0 ;;
+    esac
+    color=$(find_color "${color%-*}")
+    [ -z "$color" ] || THEME_COLOR=${color% *}
+}
+
 detect_network() {
     ! systemctl is-enabled NetworkManager.service >/dev/null 2>&1 || return 0
     for name in $OTHER_NETWORKS; do
@@ -844,13 +922,17 @@ detect_network() {
     done
 }
 
+dots_here() {
+    [ -f "$CONFIG_DIR/qsbar/shell.qml" ]
+}
+
 detect() {
     # With these dots already here, --full is an --update that also looks after the packages.
-    [ ! -f "$CONFIG_DIR/qsbar/shell.qml" ] || SYNC_MODE=update
+    ! dots_here || SYNC_MODE=update
     ! has_bluetooth || WANT_BLUETOOTH=yes
     detect_keyboard
     detect_icons
-
+    detect_color
     detect_network
     detect_login
     # Somebody had this login screen and went back to the other one.
@@ -860,7 +942,14 @@ detect() {
 }
 
 found() {
-    printf '  %-13s %s\n' "$1" "$2"
+    printf '     %-10s %s\n' "$1" "$2"
+}
+
+# Same, with a number to change it.
+option() {
+    CHANGES="$CHANGES $1"
+    number=$((number + 1))
+    printf '  %s) %-10s %s\n' "$number" "$1" "$2"
 }
 
 # What is going to happen, in words of who is installing. Also puts together the list of packages.
@@ -868,86 +957,110 @@ describe() {
     PACKAGES="$FONTS $(app_packages)"
     # shellcheck disable=SC2086
     missing=$(pacman -T $PACKAGES | wc -l) || true
+    drivers=$(graphics_drivers | tr '\n' ' ')
+    CHANGES=""
+    number=0
 
     echo "==== Full install, for this computer ===="
-    if [ "$SYNC_MODE" = update ]; then
-        found dotfiles "already here: updated, and your settings stay"
-    else
-        found dotfiles "new: they replace what is in $CONFIG_DIR, with a backup"
-    fi
     found packages "$missing missing, installed with what they need, and the system is updated"
-    drivers=$(graphics_drivers | tr '\n' ' ')
     case "$drivers" in
         "") found graphics "no driver found, the processor draws everything" ;;
         *nouveau*) found graphics "$drivers(NVIDIA's own driver is faster: https://wiki.archlinux.org/title/NVIDIA)" ;;
         *) found graphics "$drivers" ;;
     esac
-    if [ -n "$KB_LAYOUT" ]; then
-        found keyboard "$KB_LAYOUT $KB_VARIANT"
-    else
-        layout=$(hypr_input kb_layout)
-        variant=$(hypr_input kb_variant)
-        found keyboard "$layout${variant:+ $variant}, as in Settings"
-    fi
-    if [ "$WANT_THEME" = yes ]; then
-        found icons "WhiteSur, in red"
-    elif [ "$SYNC_MODE" = update ]; then
-        found icons "$(current_icons), as in Settings"
-    else
-        found icons "${OWN_ICONS:-Adwaita}"
-    fi
-    if [ "$WANT_BLUETOOTH" = yes ]; then
-        found bluetooth yes
-    elif has_bluetooth; then
-        found bluetooth no
-    else
-        found bluetooth "no, there is no adapter"
-    fi
     if has_multilib; then
         found steam yes
     else
         found steam "no, multilib is disabled in /etc/pacman.conf"
     fi
-    if [ "$WANT_LOGIN" = no ]; then
-        found "login screen" "$OTHER_LOGIN stays"
+
+    if ! dots_here; then
+        found dotfiles "new: they replace what is in $CONFIG_DIR, with a backup"
+    elif [ "$SYNC_MODE" = update ]; then
+        option dotfiles "already here: updated, and your settings stay"
     else
-        found "login screen" "quickgreet${OTHER_LOGIN:+, in place of $OTHER_LOGIN}"
+        option dotfiles "already here: your settings go back to the default, with a backup"
     fi
+
+    if [ -n "$KB_LAYOUT" ]; then
+        option keyboard "$KB_LAYOUT${KB_VARIANT:+ $KB_VARIANT}"
+    else
+        layout=$(hypr_input kb_layout)
+        variant=$(hypr_input kb_variant)
+        found keyboard "$layout${variant:+ $variant}, as in Settings"
+    fi
+
+    if [ "$WANT_THEME" = yes ]; then
+        option icons "WhiteSur, $(swatch "$THEME_COLOR")$THEME_COLOR folders (or$(echo " $(color_names)" | sed "s/ $THEME_COLOR//"))"
+    else
+        option icons "$(kept_icons)"
+    fi
+
+    if [ "$WANT_BLUETOOTH" = yes ]; then
+        option bluetooth yes
+    elif has_bluetooth; then
+        option bluetooth no
+    else
+        option bluetooth "no, there is no adapter"
+    fi
+
+    if [ -z "$OTHER_LOGIN" ]; then
+        found login quickgreet
+    elif [ "$WANT_LOGIN" = yes ]; then
+        option login "quickgreet, in place of $OTHER_LOGIN"
+    else
+        option login "$OTHER_LOGIN stays"
+    fi
+
     if [ -z "$OTHER_NETWORK" ]; then
         found network NetworkManager
     elif [ "$WANT_NETWORK" = yes ]; then
-        found network "NetworkManager, in place of $OTHER_NETWORK from the next boot on (it asks for the Wi-Fi password again)"
+        option network "NetworkManager, in place of $OTHER_NETWORK from the next boot on (it asks for the Wi-Fi password again)"
     else
-        found network "$OTHER_NETWORK stays, and the network part of the bar does not work"
+        option network "$OTHER_NETWORK stays, and the network part of the bar does not work"
     fi
+}
+
+kept_icons() {
+    if [ "$SYNC_MODE" = update ]; then
+        current_icons
+    else
+        echo "${OWN_ICONS:-Adwaita}"
+    fi
+}
+
+flip() {
+    if [ "$1" = yes ]; then echo no; else echo yes; fi
 }
 
 change() {
-    if [ "$SYNC_MODE" = update ] && ! confirm "Keep your settings of these dots (monitors, theme, startup apps...)?" yes; then
-        SYNC_MODE=install
-    fi
-    ask_keyboard
-    ask_theme
-    ask_bluetooth
-    if [ -n "$OTHER_LOGIN" ]; then
-        WANT_LOGIN=no
-        ! confirm "Use quickgreet as the login screen, in place of $OTHER_LOGIN?" yes || WANT_LOGIN=yes
-    fi
-    if [ -n "$OTHER_NETWORK" ]; then
-        WANT_NETWORK=no
-        ! confirm "Let NetworkManager take over from $OTHER_NETWORK at the next boot?" yes || WANT_NETWORK=yes
-    fi
+    case "$1" in
+        dotfiles) if [ "$SYNC_MODE" = update ]; then SYNC_MODE=install; else SYNC_MODE=update; fi ;;
+        keyboard) ask_keyboard ;;
+        icons) ask_theme "stay with $(kept_icons)" ;;
+        bluetooth) WANT_BLUETOOTH=$(flip "$WANT_BLUETOOTH") ;;
+        login) WANT_LOGIN=$(flip "$WANT_LOGIN") ;;
+        network) WANT_NETWORK=$(flip "$WANT_NETWORK") ;;
+    esac
 }
 
-# False to change something.
+# False when a line changed, to show everything again.
 go_on() {
-    printf 'Enter to install, c to change something, n to cancel: '
-    read -r reply || { echo; die "cancelled"; }
-    case "$reply" in
-        "" | [yY] | [yY][eE][sS]) return 0 ;;
-        [cC] | [cC][hH][aA][nN][gG][eE]) return 1 ;;
-        *) die "cancelled" ;;
-    esac
+    while :; do
+        printf 'Enter to install, a number to change that line, n to cancel: '
+        read -r reply || { echo; die "cancelled"; }
+        case "$reply" in
+            "" | [yY] | [yY][eE][sS]) return 0 ;;
+            [nN] | [nN][oO]) die "cancelled" ;;
+            [1-9])
+                if [ "$reply" -le "$number" ]; then
+                    change "$(echo "$CHANGES" | cut -d' ' -f $((reply + 1)))"
+                    return 1
+                fi
+                ;;
+        esac
+        echo "  there is no \"$reply\""
+    done
 }
 
 # The password once: downloading takes longer than sudo remembers it.
@@ -963,7 +1076,6 @@ run_full() {
     detect
     describe
     until go_on; do
-        change
         describe
     done
 
@@ -1001,8 +1113,16 @@ run_restore() {
     [ ! -d "$CONFIG_DIR/quickgreet" ] || refresh_greeter
 }
 
+# run_theme [color]
 run_theme() {
-    ask_alternative
+    if [ -n "${1:-}" ]; then
+        color=$(find_color "$1")
+        [ -n "$color" ] || die "there is no $1, only: $(color_names)"
+        THEME_COLOR=${color% *}
+    else
+        detect_color
+        ask_theme
+    fi
     install_theme
 }
 
@@ -1196,7 +1316,9 @@ Run without arguments to open the interactive menu, or pass one option:
   --full       Full install (fonts, programs, configs, login screen, services, and post-install fixes),
                for what it finds on this computer; shows it and asks only once
   --greeter    Install/update only the quickgreet login screen and enable greetd
-  --theme      Install the WhiteSur icon theme (red) and use it
+  --theme [COLOR]
+               Install the WhiteSur icon theme and use it. Asks for the color without one, which can be:
+               $(color_names)
   --update     Update dotfiles, preserving local customizations and keeping one backup
   --restore    Put back the files saved in one of the ~/.config_backup_* folders
   --check      Look for missing packages, disabled services and config errors, without changing anything
@@ -1209,6 +1331,7 @@ EOF
 
 preview=no
 option=""
+color=""
 for arg; do
     case "$arg" in
         -h | --help)
@@ -1219,6 +1342,8 @@ for arg; do
         *)
             if [ -z "$option" ]; then
                 option=$arg
+            elif [ "$option" = --theme ] && [ -z "$color" ]; then
+                color=$arg
             else
                 die "one option at a time, '$arg' is one too many; run './$SELF --help' for usage"
             fi
@@ -1239,7 +1364,7 @@ case "$option" in
     --config) run_config ;;
     --full) run_full ;;
     --greeter) run_greeter ;;
-    --theme) run_theme ;;
+    --theme) run_theme "$color" ;;
     --update) run_update ;;
     --restore) run_restore ;;
     --check) run_check; exit 0 ;;

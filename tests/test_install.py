@@ -508,39 +508,94 @@ class Theme(InstallTest):
 esac
 """)
 
-    def test_installs_the_red_variant_and_turns_it_on(self):
+    def theme(self, *args, answers="", ok=True):
+        """What the WhiteSur installer was asked for."""
+        (self.tmp / "theme-args").unlink(missing_ok=True)
+        result = subprocess.run(["sh", str(REPO / "install.sh"), *args], env=self.env(), input=answers, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        self.said = result.stdout + result.stderr
+        return (self.tmp / "theme-args").read_text() if ok else None
+
+    def args(self, color, extra=" --alternative"):
+        return f"--dest {self.icons} --theme {color}{extra}\n"
+
+    def in_use(self):
+        return re.search(r'icon_theme = "(.*)"', (self.config / "hypr/hyprland/theme.lua").read_text()).group(1)
+
+    def test_red_is_the_default_and_is_turned_on(self):
         self.install("--update")
         before = (self.config / "hypr/hyprland/theme.lua").read_text()
-        self.install("--theme")
-        self.assertEqual((self.tmp / "theme-args").read_text(), f"--dest {self.icons} --theme red --alternative\n")
+        self.assertEqual(self.theme("--theme"), self.args("red"))
         after = (self.config / "hypr/hyprland/theme.lua").read_text()
         self.assertEqual(after, before.replace('icon_theme = "Adwaita"', 'icon_theme = "WhiteSur-red-dark"'))
         self.assertNotEqual(after, before)
         self.assertIn('Net/IconThemeName "WhiteSur-red-dark"\n', (self.config / "xsettingsd/xsettingsd.conf").read_text())
         self.assertIn("icon-theme WhiteSur-red-dark", (self.tmp / "calls").read_text())
 
+    def test_each_color_by_name_or_number(self):
+        self.install("--update")
+        self.theme("--theme")
+        offered = re.findall(r"^  (\d)\) (\w+)$", self.said, re.M)
+        self.assertEqual([color for _, color in offered], ["red", "blue", "purple", "pink", "orange", "yellow", "green", "grey", "nord"])
+        for number, color in offered:
+            # What the WhiteSur installer calls blue, and the folder it makes.
+            option, name = ("default", "WhiteSur-dark") if color == "blue" else (color, f"WhiteSur-{color}-dark")
+            for args, answers in ((["--theme"], f"{number}\n"), (["--theme"], f"{color}\n"), (["--theme", color], ""), ([], f"7\n{number}\n")):
+                with self.subTest(args=args, answers=answers):
+                    self.assertEqual(self.theme(*args, answers=answers), self.args(option))
+                    self.assertEqual(self.in_use(), name)
+
+    def test_a_color_that_does_not_exist(self):
+        self.install("--update")
+        self.assertEqual(self.theme("--theme", answers="beige\n0\n10\nred.\npink\n"), self.args("pink"))
+        self.assertEqual(self.said.count("there is no"), 4)
+        self.theme("--theme", "beige", ok=False)
+        self.assertIn("red blue purple", self.said)
+        self.assertEqual(self.in_use(), "WhiteSur-pink-dark")
+
+    def test_enter_keeps_the_color_in_use(self):
+        self.install("--update")
+        for color in ("purple", "blue"):
+            self.theme("--theme", color)
+            self.assertEqual(self.theme("--theme", answers="\n"), self.args("default" if color == "blue" else color))
+
+    def test_light_icons_for_a_light_desktop(self):
+        self.install("--update")
+        theme = self.config / "hypr/hyprland/theme.lua"
+        theme.write_text(theme.read_text().replace("prefer-dark", "prefer-light"))
+        self.theme("--theme", "green")
+        self.assertEqual(self.in_use(), "WhiteSur-green-light")
+
+    def test_colors_are_shown_on_a_terminal(self):
+        self.install("--update")
+        master, slave = os.openpty()
+        subprocess.run(["sh", str(REPO / "install.sh"), "--theme"], env=self.env(), stdin=subprocess.DEVNULL, stdout=slave, timeout=60, check=True)
+        os.close(slave)
+        shown = os.read(master, 65536).decode()
+        os.close(master)
+        self.assertIn("  1) \033[48;2;254;129;128m    \033[0m red", shown)
+        self.theme("--theme")
+        self.assertNotIn("\033", self.said)
+
     def test_alternative_icons_unless_i_say_no(self):
         self.install("--update")
         for answer, extra in (("", " --alternative"), ("\n", " --alternative"), ("y\n", " --alternative"), ("n\n", ""), ("No\n", "")):
-            for args, before in ((["--theme"], ""), ([], "7\n")):
+            for args, before in ((["--theme"], "\n"), ([], "7\n\n")):
                 with self.subTest(answer=answer, args=args):
-                    (self.tmp / "theme-args").unlink(missing_ok=True)
-                    self.run_ok(["sh", str(REPO / "install.sh"), *args], input=before + answer)
-                    self.assertEqual((self.tmp / "theme-args").read_text(), f"--dest {self.icons} --theme red{extra}\n")
+                    self.assertEqual(self.theme(*args, answers=before + answer), self.args("red", extra))
 
     def test_update_keeps_it(self):
         self.install("--update")
-        self.install("--theme")
+        self.theme("--theme", "purple")
         self.install("--update")
-        self.assertIn('"WhiteSur-red-dark"', (self.config / "hypr/hyprland/theme.lua").read_text())
+        self.assertEqual(self.in_use(), "WhiteSur-purple-dark")
 
     def test_another_commit_is_refused(self):
         self.fake_git("0" * 40)
         self.install("--update")
-        result = subprocess.run(["sh", str(REPO / "install.sh"), "--theme"], env=self.env(), input="", capture_output=True, text=True, timeout=60)
-        self.assertNotEqual(result.returncode, 0)
+        self.theme("--theme", ok=False)
         self.assertFalse((self.tmp / "theme-args").exists(), "the script of an unknown commit ran")
-        self.assertIn('"Adwaita"', (self.config / "hypr/hyprland/theme.lua").read_text())
+        self.assertEqual(self.in_use(), "Adwaita")
 
 
 class GreeterKeyboard(InstallTest):
@@ -702,7 +757,7 @@ esac
         return next(call.split() for call in calls if call.startswith("pacman "))
 
     def find(self, out, what):
-        return re.search(rf"^  {what} +(.*?) *$", out, re.M).group(1)
+        return re.search(rf"^ +(?:\d\) )?{what} +(.*?) *$", out, re.M).group(1)
 
     def test_one_question(self):
         self.card(0, "amdgpu")
@@ -852,7 +907,7 @@ esac
         self.assertNotEqual((self.config / "qsbar/shell.qml").read_text(), MINE)
         self.assertFalse(any(call.startswith("theme ") for call in calls))
         self.assertIn("already here", self.find(out, "dotfiles"))
-        self.assertEqual(self.find(out, "icons"), "Papirus, as in Settings")
+        self.assertEqual(self.find(out, "icons"), "Papirus")
         self.assertEqual(self.find(out, "keyboard"), "de, as in Settings")
         self.assertNotIn("Reboot", out)
 
@@ -862,7 +917,6 @@ esac
         general.write_text(general.read_text().replace('kb_layout = "br"', 'kb_layout = "es"').replace('kb_variant = "abnt2"', 'kb_variant = ""'))
         self.full()
         self.assertEqual(self.used_icons(), "Adwaita")
-        self.assertTrue((self.config / self.INPUT).exists())
         self.assertEqual(self.keyboard_saved(), ("es", ""))
         self.assertEqual(self.keyboard(), ("es", ""))
 
@@ -875,7 +929,7 @@ esac
         swap = ["systemctl disable sddm.service", "systemctl enable greetd.service"]
         out, calls = self.full()
         self.assertEqual(self.login(calls), swap)
-        self.assertEqual(self.find(out, "login screen"), "quickgreet, in place of sddm")
+        self.assertEqual(self.find(out, "login"), "quickgreet, in place of sddm")
 
         self.broken = "*'enable greetd'*"
         self.assertEqual(self.login(self.full()[1]), swap + ["systemctl enable sddm.service"], "left without a login screen")
@@ -923,37 +977,68 @@ esac
         self.units.add("NetworkManager.service")
         self.assertEqual(self.network(self.full()[1]), ["systemctl enable --now NetworkManager.service"])
 
+    def keyboard_saved(self):
+        self.assertTrue((self.config / self.INPUT).exists(), "no keyboard was saved")
+        text = (self.config / self.INPUT).read_text()
+        return tuple(re.search(rf'\t{key} = "(.*)"', text).group(1) for key in ("kb_layout", "kb_variant"))
+
+    def numbers(self, out):
+        """The number of each line, as last shown."""
+        return {what: number for number, what in re.findall(r"^  (\d)\) (\w+)", out[out.rindex("==== Full"):], re.M)}
+
     def test_change(self):
         (self.tmp / "display-manager.service").symlink_to("/usr/lib/systemd/system/sddm.service")
         self.units = {"iwd.service"}
         self.usb("1-2:1.0", "e0", "01", "01")
-        # Keyboard, WhiteSur, bluetooth, login screen, network, and then go on.
-        out, calls = self.full("c\nde neo\nn\nn\nn\nn\n\n")
+        shown = self.numbers(self.full("n\n", ok=False)[0])
+        self.assertEqual(shown, {"keyboard": "1", "icons": "2", "bluetooth": "3", "login": "4", "network": "5"})
+
+        # A layout, no WhiteSur, and the other three only change sides.
+        out, calls = self.full("1\nde neo\n2\n0\n3\n4\n5\n\n")
         self.assertEqual(self.keyboard_saved(), ("de", "neo"))
         self.assertEqual(self.used_icons(), "Adwaita")
         self.assertNotIn("bluez", self.packages(calls))
         self.assertEqual(self.login(calls), [])
         self.assertFalse(self.greetd.exists())
         self.assertEqual(self.network(calls), [])
-        self.assertEqual(out.count("==== Full install"), 2)
+        self.assertEqual(out.count("==== Full install"), 6)
 
-        # Enter to everything is what was found.
-        shutil.rmtree(self.config)
-        self.config.mkdir()
-        _, calls = self.full("c\n\n\n\n\n\n\n\n")
-        self.assertIn(f"theme --dest {self.icons} --theme red --alternative", calls)
+    def test_change_twice_is_no_change(self):
+        (self.tmp / "display-manager.service").symlink_to("/usr/lib/systemd/system/sddm.service")
+        self.units = {"iwd.service"}
+        self.usb("1-2:1.0", "e0", "01", "01")
+        _, calls = self.full("3\n3\n4\n4\n5\n5\n\n")
         self.assertIn("bluez", self.packages(calls))
         self.assertEqual(self.login(calls), ["systemctl disable sddm.service", "systemctl enable greetd.service"])
+        self.assertIn("systemctl enable NetworkManager.service", calls)
 
-    def keyboard_saved(self):
-        text = (self.config / self.INPUT).read_text()
-        return tuple(re.search(rf'\t{key} = "(.*)"', text).group(1) for key in ("kb_layout", "kb_variant"))
+    def test_color(self):
+        out, calls = self.full("2\npurple\nn\n\n")
+        self.assertIn(f"theme --dest {self.icons} --theme purple", calls)
+        self.assertEqual(self.used_icons(), "WhiteSur-purple-dark")
+        self.assertIn("WhiteSur, red folders (or blue purple pink orange yellow green grey nord)\n", out)
+        self.assertIn("WhiteSur, purple folders (or red blue pink orange yellow green grey nord)\n", out)
+        # On top of what is installed, going back to the alternative icons.
+        out, calls = self.full("3\n6\n\n\n")
+        self.assertIn("WhiteSur-purple-dark", self.find(out, "icons"))
+        self.assertIn(f"theme --dest {self.icons} --theme yellow --alternative", calls)
+        self.assertEqual(self.used_icons(), "WhiteSur-yellow-dark")
 
-    def test_change_can_start_over(self):
+    def test_enter_keeps_my_own_icons(self):
+        (self.icons / "Papirus").mkdir(parents=True)
+        self.stub("gsettings", """[ "$1" = get ] && echo "'Papirus'"; exit 0\n""")
+        self.full("2\n\n\n")
+        self.assertEqual(self.used_icons(), "Papirus")
+
+    def test_a_line_that_does_not_exist(self):
+        out, calls = self.full("9\n0\nc\nn\n", ok=False)
+        self.assertEqual(out.count('there is no "'), 3)
+        self.assertEqual(calls, [])
+
+    def test_can_start_over(self):
         self.install("--update")
         self.write("hypr/hyprland/gaming.lua", MINE)
-        # Settings, keyboard, WhiteSur and bluetooth.
-        self.full("c\nn\n\n\n\n\n")
+        self.full("1\n\n")
         self.assertNotEqual((self.config / "hypr/hyprland/gaming.lua").read_text(), MINE)
 
     def test_pacman_asks_when_it_has_to(self):
