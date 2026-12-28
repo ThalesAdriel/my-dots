@@ -98,6 +98,51 @@ Column {
     }
 
     Group {
+        title: "Change by itself"
+
+        ChoiceRow {
+            label: "Next picture every"
+            options: [
+                {
+                    value: 0,
+                    label: "Never"
+                },
+                {
+                    value: 30,
+                    label: "30 min"
+                },
+                {
+                    value: 60,
+                    label: "1 h"
+                },
+                {
+                    value: 180,
+                    label: "3 h"
+                },
+                {
+                    value: 1440,
+                    label: "Day"
+                }
+            ]
+            current: Settings.wallpaperEvery
+            onPicked: value => Wallpaper.setEvery(value)
+        }
+
+        ToggleRow {
+            label: "Random order"
+            applies: Settings.wallpaperEvery > 0
+            checked: Settings.wallpaperShuffle
+            onToggled: Settings.wallpaperShuffle = !Settings.wallpaperShuffle
+        }
+
+        ButtonRow {
+            label: "Next picture now"
+            enabledAction: Wallpaper.images.length > 1
+            onTriggered: Wallpaper.advance()
+        }
+    }
+
+    Group {
         title: "Transition"
 
         ChoiceRow {

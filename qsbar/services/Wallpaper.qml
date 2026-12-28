@@ -206,8 +206,120 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
         root.available = true;
     }
 
-    // Only so that the bar builds this at the start, for the picture of the first login.
+    // Only so that the bar builds this at the start, for the screens without a picture and the change by itself.
     function init(): void {
+    }
+
+    // The names of the screens that were here the last time one came or went.
+    property var known: []
+
+    // A screen that awww has nothing for stays black, on the first login or when a new one is plugged in.
+    function fill(): void {
+        if (!Settings.loaded)
+            return;
+        const names = Quickshell.screens.map(screen => screen.name);
+        const fresh = names.filter(name => root.known.indexOf(name) === -1);
+        root.known = names;
+        if (fresh.length > 0)
+            Quickshell.execDetached(["sh", "-c", root.fillScript, "qsbar-fill-wallpaper", root.folder, Settings.wallpaperResize].concat(fresh));
+    }
+
+    // What another screen is showing, or else the first picture of the folder. awww brings back by itself what a screen
+    // had before, which takes it a moment, and may not be up yet at login.
+    readonly property string fillScript: `folder=$1 resize=$2
+shift 2
+for try in 1 2 3 4 5 6 7 8 9 10; do
+    shown=$(awww query 2>/dev/null) || shown=""
+    black="" waiting=no
+    for output; do
+        case $(printf "%s\n" "$shown" | grep -E "(^|[[:space:]])$output: [0-9]+x") in
+            *"color: 000000"*)
+                black="$black,$output"
+                [ -z "$(find "\${XDG_CACHE_HOME:-$HOME/.cache}/awww" -type f -name "$output" 2>/dev/null)" ] || waiting=yes
+                ;;
+            "") waiting=yes ;;
+        esac
+    done
+    [ "$waiting" = yes ] || break
+    sleep 0.5
+done
+[ -n "$black" ] || exit 0
+picture=$(printf "%s\n" "$shown" | sed -n "s/.*displaying: image: //p" | head -n 1)
+[ -n "$picture" ] || picture=$(find -L "$folder" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \\) | sort -f | head -n 1)
+[ -z "$picture" ] || exec awww img "$picture" --outputs "\${black#,}" --resize "$resize" --transition-type none`
+
+    // Waiting for the listing of the folder and for what is on each screen, to go on to the next picture.
+    property bool advancing: false
+
+    function setEvery(minutes: int): void {
+        Settings.wallpaperChangedAt = Date.now();
+        Settings.wallpaperEvery = minutes;
+    }
+
+    // The clock ticks a moment after the minute, which would add one to each wait.
+    function isDue(now: date): bool {
+        const since = now.getTime() - Settings.wallpaperChangedAt;
+        if (Settings.wallpaperEvery === 1440)
+            return now.toDateString() !== new Date(Settings.wallpaperChangedAt).toDateString();
+        return since < 0 || since >= Settings.wallpaperEvery * 60000 - 30000;
+    }
+
+    function advance(): void {
+        Settings.wallpaperChangedAt = Date.now();
+        root.advancing = root.folder.startsWith("/");
+        root.rescan();
+    }
+
+    // The one after it in the folder, or any other one. The first one after a picture from somewhere else.
+    function after(path: string, images: var): string {
+        if (!Settings.wallpaperShuffle)
+            return images[(images.indexOf(path) + 1) % images.length];
+        const others = images.filter(image => image !== path);
+        return others.length > 0 ? others[Math.floor(Math.random() * others.length)] : path;
+    }
+
+    // Screens with the same picture stay with the same one. A GIF never comes up by itself, as it draws all the time.
+    function step(): void {
+        root.advancing = false;
+        const images = root.images.filter(path => !path.toLowerCase().endsWith(".gif"));
+        if (images.length === 0)
+            return;
+        const byPath = {};
+        for (const name of root.outputs) {
+            const path = root.current[name] || "";
+            byPath[path] = (byPath[path] || []).concat([name]);
+        }
+        for (const path of Object.keys(byPath))
+            root.apply(root.after(path, images), byPath[path].join(","));
+    }
+
+    Component.onCompleted: root.fill()
+
+    Connections {
+        target: Settings
+
+        function onLoadedChanged(): void {
+            root.fill();
+        }
+    }
+
+    Connections {
+        target: Quickshell
+
+        function onScreensChanged(): void {
+            root.fill();
+        }
+    }
+
+    SystemClock {
+        id: clock
+
+        enabled: Settings.loaded && Settings.wallpaperEvery > 0
+        precision: SystemClock.Minutes
+        onDateChanged: {
+            if (clock.enabled && root.isDue(clock.date))
+                root.advance();
+        }
     }
 
     // awww calls waiting their turn.
@@ -302,17 +414,11 @@ find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname
                 images.sort();
                 if (images.join("\n") !== root.images.join("\n"))
                     root.images = images;
+
+                if (root.advancing)
+                    root.refresh();
             }
         }
-    }
-
-    // awww brings back the last picture by itself, so only the first login has none, and gets the first one in the folder.
-    Process {
-        running: Settings.loaded
-        command: ["sh", "-c", `[ -z "$(find "\${XDG_CACHE_HOME:-$HOME/.cache}/awww" -type f 2>/dev/null | head -n 1)" ] || exit 0
-for try in 1 2 3 4 5 6 7 8 9 10; do awww query >/dev/null 2>&1 && break; sleep 0.5; done
-picture=$(find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \\) | sort -f | head -n 1)
-[ -z "$picture" ] || exec awww img "$picture" --resize "$2" --transition-type none`, "qsbar-first-wallpaper", root.folder, Settings.wallpaperResize]
     }
 
     Process {
@@ -321,7 +427,11 @@ picture=$(find -L "$1" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg"
         command: ["awww", "query"]
 
         stdout: StdioCollector {
-            onStreamFinished: root.parse(this.text)
+            onStreamFinished: {
+                root.parse(this.text);
+                if (root.advancing)
+                    root.step();
+            }
         }
 
         onExited: exitCode => {

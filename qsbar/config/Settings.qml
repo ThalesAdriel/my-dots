@@ -143,6 +143,11 @@ Singleton {
     // The folder both wallpaper grids list, for the desktop and for the lock screen.
     property alias wallpaperFolder: adapter.wallpaperFolder
 
+    // Minutes between one picture and the next, 0 for never and 1440 for a new day, and when it last changed.
+    property alias wallpaperEvery: adapter.wallpaperEvery
+    property alias wallpaperShuffle: adapter.wallpaperShuffle
+    property alias wallpaperChangedAt: adapter.wallpaperChangedAt
+
     // The bar's keep awake button, one state for every screen's bar and kept across restarts.
     property alias keepAwake: adapter.keepAwake
     property alias trayOrder: adapter.trayOrder
@@ -258,6 +263,8 @@ Singleton {
         adapter.wallpaperTransition = "fade";
         adapter.wallpaperTransitionSeconds = 1.2;
         adapter.wallpaperResize = "crop";
+        adapter.wallpaperEvery = 0;
+        adapter.wallpaperShuffle = false;
         adapter.clockShowSeconds = true;
         adapter.clockUse12Hour = false;
         adapter.clockShowProgress = false;
@@ -386,6 +393,9 @@ Singleton {
             property real wallpaperTransitionSeconds: 1.2
             property string wallpaperResize: "crop"
             property string wallpaperFolder: "~/.config/wallpapers"
+            property int wallpaperEvery: 0
+            property bool wallpaperShuffle: false
+            property double wallpaperChangedAt: 0
 
             property bool keepAwake: true
             property var trayOrder: []

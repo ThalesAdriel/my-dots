@@ -603,54 +603,120 @@ hl.bind("SUPER + O", hl.dsp.exec_cmd("mpv"))
         self.assertIn("Super + I", found["SHORTCUT"])
 
 
-class FirstWallpaper(Qml):
-    """Somebody else's computer: the pictures of the repo and none of mine."""
+class DesktopPictures(Wayland):
+    """The pictures of the repo and none of mine, on a fake awww that keeps what each screen shows in a file."""
+
+    BLACK = "color: 000000"
 
     def setUp(self):
         super().setUp()
-        shutil.copytree(REPO / "qsbar", self.tmp / "qsbar")
-        (self.tmp / "qsbar/shell.qml").write_text(
-            '''import QtQuick
-import Quickshell
-import "root:/services"
-
-ShellRoot {
-    Component.onCompleted: Wallpaper.init()
-
-    Timer {
-        interval: 1500
-        running: true
-        onTriggered: {
-            console.log("RESULT ok");
-            Qt.exit(0);
-        }
-    }
-}
-'''
-        )
+        self.shell = self.copy("WallpaperTest.qml") / "shell.qml"
         self.folder = self.config / "wallpapers"
         self.folder.mkdir()
-        for name in ("Zebra.jpg", "notes.txt", "my dog.png"):
+        for name in ("Zebra.jpg", "notes.txt", "my dog.png", "Clip.gif"):
             (self.folder / name).touch()
+        self.dog, self.zebra = f"{self.folder}/my dog.png", f"{self.folder}/Zebra.jpg"
+        self.screens = self.tmp / "screens"
+        self.screens.mkdir()
         self.asked = self.tmp / "asked"
         # Not up yet the first time it is asked, like at login.
-        self.stub("awww", f'[ -e "{self.tmp}/up" ] || {{ touch "{self.tmp}/up"; exit 1; }}\n[ "$1" != img ] || printf "%s\\n" "$2" >> "{self.asked}"\n')
+        self.stub(
+            "awww",
+            f"""[ -e "{self.tmp}/up" ] || {{ touch "{self.tmp}/up"; exit 1; }}
+cd "{self.screens}"
+if [ "$1" = query ]; then
+    for screen in *; do echo ": $screen: 1920x1080, scale: 1, currently displaying: $(cat "$screen")"; done
+    exit 0
+fi
+picture=$2
+while [ "$1" != --outputs ]; do shift; done
+echo "$2 $picture" >> "{self.asked}"
+for screen in $(echo "$2" | tr , " "); do echo "image: $picture" > "$screen"; done
+""",
+        )
 
-    def picked(self):
-        self.launch(self.tmp / "qsbar/shell.qml", QT_QPA_PLATFORM="offscreen")
-        return self.asked.read_text() if self.asked.exists() else ""
+    def show(self, **screens):
+        """HEADLESS-1 and so on, with what is on it before the bar opens."""
+        for number, picture in screens.items():
+            (self.screens / f"HEADLESS-{number[1:]}").write_text(picture if picture.startswith("color") else f"image: {picture}")
+
+    def cached(self, screen):
+        path = self.tmp / "cache/awww/0.12.1" / screen
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    def changes(self, **env):
+        """What awww was told, in order."""
+        self.output = self.launch(self.shell, **{**self.wayland, "SWAYSOCK": self.sway_env["SWAYSOCK"], **env})
+        return self.asked.read_text().splitlines() if self.asked.exists() else []
 
     def test_the_first_login_gets_a_picture(self):
-        self.assertEqual(self.picked(), f"{self.folder}/my dog.png\n")
+        self.show(_1=self.BLACK)
+        self.assertEqual(self.changes(), [f"HEADLESS-1 {self.dog}"])
 
     def test_the_picture_i_chose_stays(self):
-        (self.tmp / "cache/awww/0.12.1").mkdir(parents=True)
-        (self.tmp / "cache/awww/0.12.1/DP-1").touch()
-        self.assertEqual(self.picked(), "")
+        # awww only has it back on the screen a moment later.
+        self.show(_1=self.BLACK)
+        self.cached("HEADLESS-1")
+        subprocess.Popen(["sh", "-c", f'sleep 1.5; echo "image: {self.zebra}" > "{self.screens}/HEADLESS-1"'])
+        self.assertEqual(self.changes(TEST_WAIT="3000"), [])
+
+    def test_a_picture_that_does_not_come_back(self):
+        self.show(_1=self.BLACK)
+        self.cached("HEADLESS-1")
+        self.assertEqual(self.changes(TEST_WAIT="7000"), [f"HEADLESS-1 {self.dog}"])
+
+    def test_a_color_of_mine_stays(self):
+        self.show(_1="color: 202020")
+        self.assertEqual(self.changes(), [])
 
     def test_an_empty_folder(self):
         shutil.rmtree(self.folder)
-        self.assertEqual(self.picked(), "")
+        self.show(_1=self.BLACK)
+        self.assertEqual(self.changes(), [])
+
+    def test_a_new_monitor_gets_the_one_of_the_other(self):
+        self.show(_1=self.zebra, _2=self.BLACK)
+        self.assertEqual(self.changes(TEST_PLUG="yes", TEST_WAIT="3000"), [f"HEADLESS-2 {self.zebra}"])
+
+    def test_one_after_the_other(self):
+        self.show(_1=self.dog, _2=self.zebra)
+        # Never the GIF, and each screen goes on from its own.
+        first, second = {f"HEADLESS-1 {self.zebra}", f"HEADLESS-2 {self.dog}"}, {f"HEADLESS-1 {self.dog}", f"HEADLESS-2 {self.zebra}"}
+        changes = self.changes(TEST_NEXT="2", TEST_WAIT="3000")
+        self.assertEqual([set(changes[:2]), set(changes[2:])], [first, second])
+
+    def test_screens_with_the_same_picture_stay_together(self):
+        self.show(_1=self.dog, _2=self.dog)
+        self.assertEqual(self.changes(TEST_NEXT="1"), [f"HEADLESS-1,HEADLESS-2 {self.zebra}"])
+
+    def test_random_is_never_the_same_one(self):
+        (self.folder / "Third.jpg").touch()
+        self.show(_1=self.dog)
+        pictures = [self.dog] + [line.split(" ", 1)[1] for line in self.changes(TEST_NEXT="6", TEST_SHUFFLE="yes", TEST_WAIT="5500")]
+        self.assertEqual(len(pictures), 7)
+        self.assertEqual([now for now, then in zip(pictures[1:], pictures) if now == then], [])
+
+    def test_from_a_picture_that_is_not_in_the_folder(self):
+        self.show(_1="/somewhere/else.jpg")
+        self.assertEqual(self.changes(TEST_NEXT="1"), [f"HEADLESS-1 {self.zebra}"])
+
+    def test_by_itself(self):
+        # A clock that ticks each second, not to wait for the minute.
+        self.swap(self.shell.parent / "services/Wallpaper.qml", "SystemClock.Minutes", "SystemClock.Seconds")
+        self.show(_1=self.dog)
+        self.assertEqual(self.changes(TEST_EVERY="30", TEST_PASSED="10", TEST_WAIT="2500"), [])
+        self.assertEqual(self.changes(TEST_EVERY="0", TEST_PASSED="9000", TEST_WAIT="2500"), [])
+        # Only once, as the wait starts over.
+        self.assertEqual(self.changes(TEST_EVERY="30", TEST_PASSED="31", TEST_WAIT="3500"), [f"HEADLESS-1 {self.zebra}"])
+
+    def test_when_it_is_time(self):
+        self.show(_1=self.dog)
+        self.changes()
+        self.assertEqual(
+            dict(re.findall(r"DUE (.*)=(\w+)", self.output)),
+            {"soon": "false", "on time": "true", "clock set back": "true", "not yet": "false", "same day": "false", "next day": "true"},
+        )
 
 
 class NightLight(Qml):
