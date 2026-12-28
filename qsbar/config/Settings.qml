@@ -53,6 +53,12 @@ Singleton {
     property alias nightLightEnabled: adapter.nightLightEnabled
     property alias nightLightTemperature: adapter.nightLightTemperature
 
+    // "off", "sunset" or "hours", from and until in minutes of the day, and when the schedule last had its say.
+    property alias nightLightSchedule: adapter.nightLightSchedule
+    property alias nightLightFrom: adapter.nightLightFrom
+    property alias nightLightUntil: adapter.nightLightUntil
+    property alias nightLightDecidedAt: adapter.nightLightDecidedAt
+
     // The saved monitor arrangement, keyed by connector.
     property alias displayLayout: adapter.displayLayout
 
@@ -203,6 +209,9 @@ Singleton {
         adapter.showPowerProfiles = true;
         adapter.nightLightEnabled = false;
         adapter.nightLightTemperature = 4000;
+        adapter.nightLightSchedule = "off";
+        adapter.nightLightFrom = 1200;
+        adapter.nightLightUntil = 420;
         adapter.notificationStyle = "integrated";
         adapter.notificationWidth = 380;
         adapter.notificationHeight = 64;
@@ -315,6 +324,10 @@ Singleton {
             property bool showPowerProfiles: true
             property bool nightLightEnabled: false
             property int nightLightTemperature: 4000
+            property string nightLightSchedule: "off"
+            property int nightLightFrom: 1200
+            property int nightLightUntil: 420
+            property double nightLightDecidedAt: 0
 
             property var displayLayout: ({})
 

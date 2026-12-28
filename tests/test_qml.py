@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 from helpers import REPO, Sandbox
@@ -650,6 +651,74 @@ ShellRoot {
     def test_an_empty_folder(self):
         shutil.rmtree(self.folder)
         self.assertEqual(self.picked(), "")
+
+
+class NightLight(Qml):
+    def light(self, zone="America/Sao_Paulo", late=0, clock="America/Sao_Paulo", **settings):
+        """What the test tells, and what hyprsunset was told."""
+        target = self.copy("NightLightTest.qml", **settings)
+        place = self.tmp / "localtime"
+        place.unlink(missing_ok=True)
+        place.symlink_to(f"/usr/share/zoneinfo/{zone}")
+        self.swap(target / "services/NightLight.qml", "/etc/localtime", str(place))
+        told, count = self.tmp / "told", self.tmp / "count"
+        for file in (told, count):
+            file.unlink(missing_ok=True)
+        self.stub("hyprctl", f'''[ "$1" = hyprsunset ] || {{ echo "[]"; exit 0; }}
+echo >> "{count}"
+[ "$(wc -l < "{count}")" -gt {late} ] || exit 3
+echo "$2 $3" >> "{told}"
+''')
+        output = self.launch(target / "shell.qml", QT_QPA_PLATFORM="offscreen", TZ=clock)
+        return output, [line.strip() for line in told.read_text().splitlines()] if told.exists() else ["nothing"]
+
+    def test_is_back_at_login(self):
+        # hyprsunset comes up tinted, so being off has to be said too, and it may only listen after the bar is open.
+        self.assertEqual(self.light(late=2, nightLightEnabled=True, nightLightTemperature=3500)[1][0], "temperature 3500")
+        self.assertEqual(self.light(late=2, nightLightEnabled=False)[1][0], "identity")
+
+    def test_the_sun(self):
+        output, _ = self.light()
+        sun = {name: [datetime.fromisoformat(time) for time in times.split()] for name, times in re.findall(r"SUN (.*?)=(.*)", output)}
+        known = {
+            "London": ("2026-06-21T03:43Z", "2026-06-21T20:21Z"),
+            "New York": ("2026-12-21T12:16Z", "2026-12-21T21:31Z"),
+            "Sydney": ("2026-12-20T18:41Z", "2026-12-21T09:05Z"),
+        }
+        for name, times in known.items():
+            for calculated, time in zip(sun[name], times):
+                self.assertLess(abs((calculated - datetime.fromisoformat(time)).total_seconds()), 240, f"{name}: {calculated}")
+        # Where it is up all day, or not at all.
+        self.assertGreater((sun["Tromso"][1] - sun["Tromso"][0]).total_seconds(), 23 * 3600)
+        self.assertLess((sun["Tromso dark"][1] - sun["Tromso dark"][0]).total_seconds(), 3600)
+
+    def test_the_schedule(self):
+        output, _ = self.light()
+        hours = {name: [int(minute) for minute, on in re.findall(rf"HOUR {name} (\d+)=(\w+)", output) if on == "true"] for name in ("1200-420", "480-600")}
+        self.assertEqual(hours, {"1200-420": [0, 419, 1200, 1439], "480-600": [480, 599]})
+        self.assertEqual(
+            re.findall(r"LIGHT (.*)=(\w+)", output),
+            [
+                ("picked at night", "true"),
+                ("turned off by hand", "false"),
+                ("the night after", "true"),
+                ("picked by day", "false"),
+                ("turned on by hand", "true"),
+                ("schedule off", "true"),
+            ],
+        )
+
+    def test_where_the_computer_is(self):
+        # An old name of a time zone, which is not in the table, and one that is nowhere.
+        for zone, place in (("America/Sao_Paulo", "America/Sao_Paulo"), ("America/Buenos_Aires", "America/Argentina/Buenos_Aires"), ("Europe/Oslo", "Europe/Oslo"), ("Etc/UTC", "")):
+            with self.subTest(zone=zone):
+                output, _ = self.light(zone, clock=zone)
+                name, sunset, sunrise = re.search(r"PLACE (.*)\|(.*)\|(.*)", output).groups()
+                self.assertEqual(name, place)
+                self.assertLess(sunrise, sunset)
+                self.assertIn("DARK true", output)
+                if not place:
+                    self.assertEqual((sunset, sunrise), ("18:00", "06:00"))
 
 
 class LockWallpaper(Qml):

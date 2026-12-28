@@ -17,6 +17,7 @@ ShellRoot {
         Network.enforceStartupPolicy();
         CopySound.init();
         Wallpaper.init();
+        NightLight.init();
     }
 
     Variants {

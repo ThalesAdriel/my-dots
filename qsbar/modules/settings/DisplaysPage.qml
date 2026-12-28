@@ -21,6 +21,10 @@ Column {
                 label: "Displays"
             },
             {
+                value: "night",
+                label: "Night light"
+            },
+            {
                 value: "gaming",
                 label: "Gaming"
             }
@@ -37,6 +41,82 @@ Column {
         sourceComponent: DisplayManager {
             Component.onCompleted: Displays.watching = true
             Component.onDestruction: Displays.watching = false
+        }
+    }
+
+    Group {
+        title: "Night light"
+        shown: displaysPage.tab === "night"
+
+        ToggleRow {
+            label: "Night light"
+            checked: NightLight.enabled
+            onToggled: NightLight.toggle()
+        }
+
+        SliderRow {
+            label: "Color temperature"
+            value: NightLight.temperature
+            minimum: NightLight.minTemperature
+            maximum: NightLight.maxTemperature
+            suffix: "K"
+            onAdjusted: newValue => NightLight.setTemperature(newValue)
+        }
+
+        ChoiceRow {
+            label: "Turn on by itself"
+            options: [
+                {
+                    value: "off",
+                    label: "Never"
+                },
+                {
+                    value: "sunset",
+                    label: "At sunset"
+                },
+                {
+                    value: "hours",
+                    label: "At a set time"
+                }
+            ]
+            current: Settings.nightLightSchedule
+            onPicked: value => {
+                Settings.nightLightSchedule = value;
+                NightLight.reschedule();
+            }
+        }
+
+        SliderRow {
+            applies: Settings.nightLightSchedule === "hours"
+            label: "From"
+            value: Settings.nightLightFrom
+            minimum: 0
+            maximum: 1425
+            valueText: NightLight.timeLabel(Settings.nightLightFrom)
+            onAdjusted: newValue => {
+                Settings.nightLightFrom = Math.round(newValue / 15) * 15;
+                NightLight.reschedule();
+            }
+        }
+
+        SliderRow {
+            applies: Settings.nightLightSchedule === "hours"
+            label: "Until"
+            value: Settings.nightLightUntil
+            minimum: 0
+            maximum: 1425
+            valueText: NightLight.timeLabel(Settings.nightLightUntil)
+            onAdjusted: newValue => {
+                Settings.nightLightUntil = Math.round(newValue / 15) * 15;
+                NightLight.reschedule();
+            }
+        }
+
+        PanelMessage {
+            width: parent.width
+            visible: NightLight.bySun && NightLight.located && !SettingsContext.searching
+            warning: NightLight.place === ""
+            text: (NightLight.place !== "" ? "Today from " : "The time zone of this computer does not say where it is, so from ") + NightLight.timeLabel(NightLight.sunset) + " until " + NightLight.timeLabel(NightLight.sunrise) + (NightLight.place !== "" ? ", by the sun in " + NightLight.place.replace(/_/g, " ") + "." : ".")
         }
     }
 
