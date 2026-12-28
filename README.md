@@ -34,13 +34,13 @@ Or pass an option directly:
 | `--fonts` | Installs the font packages only |
 | `--apps` | Installs shell & app packages (optional Bluetooth), enables services, and applies post-install fixes |
 | `--config` | Syncs dotfiles into `~/.config` (backing up replaced files to `~/.config_backup_*`) and installs `quickgreet` |
-| `--full` | Full setup: fonts, programs, configs, login screen, services, and post-install fixes |
+| `--full` | Full setup: fonts, programs, configs, login screen, services, and post-install fixes. It finds out what this computer needs (graphics driver, Bluetooth, keyboard, icons...), shows it and asks only once |
 | `--greeter` | Installs/updates only the `quickgreet` login screen (`/usr/share/quickgreet`) and enables `greetd` |
-| `--theme` | Installs the [WhiteSur](https://github.com/vinceliuice/WhiteSur-icon-theme) icon theme in red, the one I use, and turns it on (`--full` asks if you want it) |
+| `--theme` | Installs the [WhiteSur](https://github.com/vinceliuice/WhiteSur-icon-theme) icon theme in red, the one I use, and turns it on (`--full` does it too, unless you already have icons of your own) |
 | `--update` | Updates the dotfiles, keeping your local settings and a backup of the replaced files in `~/.config_backup_update` |
 | `--restore` | Puts back the files saved in one of the backups; what it replaces goes to a new backup |
 | `--check` | Looks for missing packages, disabled services and config errors, and says how to fix them, without changing anything |
-| `--dry-run` | Lists the files `--update` would add, replace or delete, without changing anything (`--dry-run --config` does the same for `--config`) |
+| `--dry-run` | Lists the files `--update` would add, replace or delete, without changing anything (`--dry-run --config` and `--dry-run --full` do the same for those, and `--full` also shows what it found on this computer) |
 | `-h`, `--help` | Prints usage information |
 
 > **Tip:** Run `./install.sh` as your normal user (not `root`) — it calls `sudo` only when needed.

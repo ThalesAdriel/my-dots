@@ -81,7 +81,13 @@ class InstallTest(Sandbox):
 
 
     def env(self, **extra):
-        return super().env(**{"QUICKGREET_DIR": str(self.tmp / "quickgreet"), "VCONSOLE_CONF": str(self.vconsole), **extra})
+        return super().env(**{
+            "QUICKGREET_DIR": str(self.tmp / "quickgreet"),
+            "VCONSOLE_CONF": str(self.vconsole),
+            "SYS_DIR": str(self.tmp / "sys"),
+            "DISPLAY_MANAGER": str(self.tmp / "display-manager.service"),
+            **extra,
+        })
 
 
 class Update(InstallTest):
@@ -434,7 +440,7 @@ class DryRun(InstallTest):
         self.assertEqual(self.preview(), {"new": set(), "replace": set(), "delete": set()})
 
     def test_other_options_are_refused(self):
-        result = subprocess.run(["sh", str(REPO / "install.sh"), "--dry-run", "--full"], env=self.env(), capture_output=True, text=True, timeout=60)
+        result = subprocess.run(["sh", str(REPO / "install.sh"), "--dry-run", "--apps"], env=self.env(), capture_output=True, text=True, timeout=60)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("only works with", result.stderr)
         self.assertEqual(self.tree(), {Path(".config"): None})
@@ -471,7 +477,7 @@ esac
     def test_alternative_icons_unless_i_say_no(self):
         self.install("--update")
         for answer, extra in (("", " --alternative"), ("\n", " --alternative"), ("y\n", " --alternative"), ("n\n", ""), ("No\n", "")):
-            for args, before in ((["--theme"], ""), ([], "7\n"), (["--full"], "y\nn\ny\n")):
+            for args, before in ((["--theme"], ""), ([], "7\n")):
                 with self.subTest(answer=answer, args=args):
                     (self.tmp / "theme-args").unlink(missing_ok=True)
                     self.run_ok(["sh", str(REPO / "install.sh"), *args], input=before + answer)
@@ -490,23 +496,6 @@ esac
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.tmp / "theme-args").exists(), "the script of an unknown commit ran")
         self.assertIn('"Adwaita"', (self.config / "hypr/hyprland/theme.lua").read_text())
-
-    def full(self, theme):
-        return self.run_ok(["sh", str(REPO / "install.sh"), "--full"], input=f"y\nn\n{theme}\n")
-
-    def test_full_asks_first(self):
-        self.full("n")
-        self.assertFalse((self.tmp / "theme-args").exists())
-        self.full("y")
-        self.assertTrue((self.tmp / "theme-args").exists())
-        self.assertIn('"WhiteSur-red-dark"', (self.config / "hypr/hyprland/theme.lua").read_text())
-
-    def test_full_goes_on_when_the_theme_fails(self):
-        self.fake_git("0" * 40)
-        out = self.full("y")
-        self.assertIn("going on without it", out)
-        self.assertIn("DONE!", out)
-        self.assertTrue(self.greetd.exists())
 
 
 class GreeterKeyboard(InstallTest):
@@ -551,13 +540,12 @@ class GreeterKeyboard(InstallTest):
         self.write("hypr/hyprland/input.lua", "hl.config({ input = { sensitivity = 0 } })\n")
         self.assertEqual(self.layout(), ("br", "abnt2"))
 
-    def pick(self, vconsole, answer="", option="--config"):
+    def pick(self, vconsole, answer=""):
         """What the login screen and input.lua end up with."""
         saved = self.config / "hypr/hyprland/input.lua"
         saved.unlink(missing_ok=True)
         self.vconsole.write_text(vconsole)
-        questions = {"--config": "y\n", "--full": "y\nn\nn\n"}[option]
-        self.run_ok(["sh", str(REPO / "install.sh"), option], input=questions + answer)
+        self.run_ok(["sh", str(REPO / "install.sh"), "--config"], input="y\n" + answer)
         login = re.search(r"QUICKGREET_KB_LAYOUT=(\S*) QUICKGREET_KB_VARIANT=(\S*) Hyprland ", self.greetd.read_text()).groups()
         if not saved.exists():
             return login, None
@@ -587,11 +575,6 @@ class GreeterKeyboard(InstallTest):
         for vconsole in ("KEYMAP=br-abnt2\n", "KEYMAP=br-abnt2\nXKBLAYOUT=br\nXKBMODEL=abnt2\n"):
             self.assertEqual(self.pick(vconsole, "\n"), (("br", "abnt2"), None))
 
-    def test_full_asks_too(self):
-        for name in ("flatpak", "gsettings", "xdg-user-dirs-update", "systemctl"):
-            self.stub(name, "exit 0\n")
-        self.assertEqual(self.pick("KEYMAP=us\n", "de neo\n", "--full")[0], ("de", "neo"))
-
     def test_my_answer_wins(self):
         self.stub("xkbcli", 'case "$*" in *nothing*) exit 1 ;; esac\n')
         for answer, expected in (
@@ -618,6 +601,321 @@ class GreeterKeyboard(InstallTest):
         self.vconsole.write_text("KEYMAP=fr\n")
         self.assertNotIn("Keyboard for", self.install("--update"))
         self.assertFalse((self.config / "hypr/hyprland/input.lua").exists())
+
+
+class Full(InstallTest):
+    """--full on a computer made up here: what it finds, what it does about it, and that it asks only once."""
+
+    THEME = "hypr/hyprland/theme.lua"
+    INPUT = "hypr/hyprland/input.lua"
+
+    def setUp(self):
+        super().setUp()
+        self.calls = self.tmp / "calls"
+        self.sys = self.tmp / "sys"
+        self.icons = self.home / ".local/share/icons"
+        self.has = {"hyprland"}
+        self.units = {"NetworkManager.service"}
+        self.broken = "nothing"
+        self.stub("pacman-conf", "printf 'core\\nextra\\nmultilib\\n'\n")
+        self.stub("flatpak", "exit 0\n")
+        self.stub("gsettings", f'[ "$1" = set ] && echo "$*" >> "{self.calls}"; exit 0\n')
+        self.stub("xdg-user-dirs-update", "exit 0\n")
+        self.stub("gtk-update-icon-cache", "exit 0\n")
+        commit = re.search(r"^THEME_COMMIT=(\w+)$", (REPO / "install.sh").read_text(), re.M).group(1)
+        self.stub("git", f"""case "$*" in
+*rev-parse*) echo {commit} ;;
+*clone*) for last; do :; done; mkdir -p "$last"; echo 'echo "theme $*" >> "{self.calls}"' > "$last/install.sh" ;;
+esac
+""")
+
+    def card(self, number, driver):
+        target = self.sys / "drivers" / driver
+        target.mkdir(parents=True, exist_ok=True)
+        device = self.sys / f"class/drm/card{number}/device"
+        device.mkdir(parents=True)
+        (device / "driver").symlink_to(target)
+
+    def usb(self, name, *kind):
+        device = self.sys / "bus/usb/devices" / name
+        device.mkdir(parents=True)
+        for file, value in zip(("bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol"), kind):
+            (device / file).write_text(value + "\n")
+
+    def full(self, answers="\n", option=("--full",), ok=True):
+        """The output, and every command that ran as root."""
+        self.calls.unlink(missing_ok=True)
+        has, units = " ".join(self.has), " ".join(self.units)
+        self.stub("pacman", f'[ "$1" = -T ] || exit 0\nshift\ncode=0\nfor p; do case " {has} " in *" $p "*) ;; *) echo "$p"; code=127 ;; esac; done\nexit $code\n')
+        self.stub("systemctl", f'case "$1 {units} " in is-enabled*" $2 "*) ;; is-enabled*) exit 1 ;; esac\n')
+        self.stub("sudo", f'echo "$*" >> "{self.calls}"\ncase "$*" in {self.broken}) exit 1 ;; tee*) cat > "{self.greetd}" ;; esac\nexit 0\n')
+        result = subprocess.run(["sh", str(REPO / "install.sh"), *option], env=self.env(), input=answers, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        return result.stdout, self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def packages(self, calls):
+        return next(call.split() for call in calls if call.startswith("pacman "))
+
+    def find(self, out, what):
+        return re.search(rf"^  {what} +(.*?) *$", out, re.M).group(1)
+
+    def test_one_question(self):
+        self.card(0, "amdgpu")
+        out, calls = self.full()
+        self.assertEqual(len(re.findall(r"\[y/n\]|cancel: ", out, re.I)), 1, out)
+        self.assertEqual(self.packages(calls)[:4], ["pacman", "-Syu", "--needed", "--noconfirm"])
+        for package in ("quickshell", "noto-fonts", "kitty", "steam"):
+            self.assertIn(package, self.packages(calls))
+        self.assertEqual(calls[0], "-v", "the password comes before anything else")
+        self.assertTrue((self.config / "qsbar/shell.qml").exists())
+        self.assertTrue(self.greetd.exists())
+        self.assertIn("Reboot", out)
+        self.assertIn("DONE!", out)
+
+    def test_nothing_happens_without_a_yes(self):
+        for answer in ("n\n", "", "what\n"):
+            with self.subTest(answer=answer):
+                _, calls = self.full(answer, ok=False)
+                self.assertEqual(calls, [])
+                self.assertEqual(list(self.config.iterdir()), [])
+
+    def test_the_driver_of_each_graphics_card(self):
+        for drivers, expected in (
+            (["amdgpu"], {"vulkan-radeon"}),
+            (["i915"], {"vulkan-intel"}),
+            (["xe"], {"vulkan-intel"}),
+            (["nouveau"], {"vulkan-nouveau"}),
+            (["nvidia"], {"nvidia-utils"}),
+            (["virtio-pci"], {"vulkan-swrast"}),
+            (["amdgpu", "nvidia"], {"vulkan-radeon", "nvidia-utils"}),
+            ([], {"vulkan-swrast"}),
+        ):
+            for repositories in ("core extra", "core extra multilib"):
+                with self.subTest(drivers=drivers, repositories=repositories):
+                    shutil.rmtree(self.sys, ignore_errors=True)
+                    for number, driver in enumerate(drivers):
+                        self.card(number, driver)
+                    self.stub("pacman-conf", f"printf '%s\\n' {repositories}\n")
+                    packages = self.packages(self.full()[1])
+                    found = {p for p in packages if "vulkan" in p or p.endswith("nvidia-utils")}
+                    if "multilib" in repositories:
+                        expected = expected | {f"lib32-{p}" for p in expected}
+                    self.assertEqual(found, expected)
+                    self.assertEqual("libva-nvidia-driver" in packages, "nvidia" in drivers)
+
+    def test_what_already_does_the_job_stays(self):
+        self.card(0, "nvidia")
+        self.assertIn("pipewire-jack", self.packages(self.full()[1]))
+        self.has |= {"jack", "nvidia-utils"}
+        packages = self.packages(self.full()[1])
+        self.assertNotIn("pipewire-jack", packages)
+        self.assertNotIn("nvidia-utils", packages)
+        self.assertIn("lib32-nvidia-utils", packages)
+
+    def test_bluetooth_only_with_an_adapter(self):
+        self.usb("1-1:1.0", "03", "01", "02")
+        out, calls = self.full()
+        self.assertNotIn("bluez", self.packages(calls))
+        self.assertNotIn("systemctl enable --now bluetooth.service", calls)
+        self.assertEqual(self.find(out, "bluetooth"), "no, there is no adapter")
+
+        self.usb("1-2:1.0", "e0", "01", "01")
+        out, calls = self.full()
+        self.assertIn("bluez", self.packages(calls))
+        self.assertIn("systemctl enable --now bluetooth.service", calls)
+        self.assertEqual(self.find(out, "bluetooth"), "yes")
+
+        shutil.rmtree(self.sys)
+        (self.sys / "class/bluetooth/hci0").mkdir(parents=True)
+        self.assertIn("bluez", self.packages(self.full()[1]))
+
+    def test_brightness_only_with_a_backlight(self):
+        self.assertNotIn("brightnessctl", self.packages(self.full()[1]))
+        (self.sys / "class/backlight/intel_backlight").mkdir(parents=True)
+        self.assertIn("brightnessctl", self.packages(self.full()[1]))
+
+    def used_icons(self):
+        return re.search(r'icon_theme = "(.*)"', (self.config / self.THEME).read_text()).group(1)
+
+    def test_icons(self):
+        for current, installed, expected in (
+            ("", "", "WhiteSur-red-dark"),
+            ("Adwaita", "Adwaita", "WhiteSur-red-dark"),
+            ("Papirus", "Papirus", "Papirus"),
+            # Chosen once and removed since.
+            ("Papirus", "", "WhiteSur-red-dark"),
+        ):
+            with self.subTest(current=current, installed=installed):
+                shutil.rmtree(self.config)
+                shutil.rmtree(self.icons, ignore_errors=True)
+                self.config.mkdir()
+                (self.icons / installed).mkdir(parents=True)
+                self.stub("gsettings", f"""[ "$1" = get ] && echo "'{current}'"; exit 0\n""")
+                out, calls = self.full()
+                self.assertEqual(self.used_icons(), expected)
+                self.assertIn("WhiteSur" if expected != "Papirus" else "Papirus", self.find(out, "icons"))
+                self.assertEqual(any(call.startswith("theme ") for call in calls), expected != "Papirus")
+
+    def test_goes_on_when_the_theme_fails(self):
+        self.stub("git", "exit 1\n")
+        out, _ = self.full()
+        self.assertIn("going on without it", out)
+        self.assertIn("DONE!", out)
+        self.assertEqual(self.used_icons(), "Adwaita")
+
+    def test_goes_on_without_flathub(self):
+        self.stub("flatpak", "exit 1\n")
+        self.assertIn("DONE!", self.full()[0])
+        self.assertTrue((self.config / "qsbar/shell.qml").exists())
+
+    def keyboard(self):
+        return re.search(r"QUICKGREET_KB_LAYOUT=(\S*) QUICKGREET_KB_VARIANT=(\S*) ", self.greetd.read_text()).groups()
+
+    def test_keyboard(self):
+        self.vconsole.write_text("KEYMAP=fr\n")
+        self.stub("xkbcli", 'case "$*" in *nothing*) exit 1 ;; esac\n')
+        for layout, variant, picked, expected in (
+            ("us", "intl", "true", ("us", "intl")),
+            ("de", "[[EMPTY]]", "true", ("de", "")),
+            # What Hyprland uses when nobody chose.
+            ("us", "[[EMPTY]]", "false", ("fr", "")),
+            ("nothing", "[[EMPTY]]", "true", ("fr", "")),
+        ):
+            with self.subTest(layout=layout, variant=variant, picked=picked):
+                shutil.rmtree(self.config)
+                self.config.mkdir()
+                self.stub("hyprctl", f"""case "$*" in
+"-i 0 getoption input:kb_layout") printf 'str: {layout}\\nset: {picked}\\n' ;;
+"-i 0 getoption input:kb_variant") printf 'str: {variant}\\nset: {picked}\\n' ;;
+esac
+""")
+                out, _ = self.full()
+                self.assertEqual(self.keyboard(), expected)
+                self.assertEqual(self.find(out, "keyboard"), " ".join(expected).strip())
+
+    def test_over_these_dots_my_settings_stay(self):
+        self.install("--update")
+        self.fill(PRESERVED)
+        self.write(self.THEME, 'return {\n    icon_theme = "Papirus",\n}\n')
+        self.write("xsettingsd/xsettingsd.conf", 'Net/IconThemeName "Other"\n')
+        (self.icons / "Papirus").mkdir(parents=True)
+        self.write(self.INPUT, 'hl.config({\n\tinput = {\n\t\tkb_layout = "de",\n\t},\n})\n')
+        before = {path: (self.config / path).read_text() for path in PRESERVED + [self.INPUT]}
+        self.write("qsbar/shell.qml", MINE)
+        out, calls = self.full()
+        self.assertEqual({path: (self.config / path).read_text() for path in before}, before)
+        self.assertNotEqual((self.config / "qsbar/shell.qml").read_text(), MINE)
+        self.assertFalse(any(call.startswith("theme ") for call in calls))
+        self.assertIn("already here", self.find(out, "dotfiles"))
+        self.assertEqual(self.find(out, "icons"), "Papirus, as in Settings")
+        self.assertEqual(self.find(out, "keyboard"), "de, as in Settings")
+        self.assertNotIn("Reboot", out)
+
+    def test_over_these_dots_the_keyboard_written_in_general_lua_stays(self):
+        self.install("--update")
+        general = self.config / "hypr/hyprland/general.lua"
+        general.write_text(general.read_text().replace('kb_layout = "br"', 'kb_layout = "es"').replace('kb_variant = "abnt2"', 'kb_variant = ""'))
+        self.full()
+        self.assertEqual(self.used_icons(), "Adwaita")
+        self.assertTrue((self.config / self.INPUT).exists())
+        self.assertEqual(self.keyboard_saved(), ("es", ""))
+        self.assertEqual(self.keyboard(), ("es", ""))
+
+    def login(self, calls):
+        return [call for call in calls if re.fullmatch(r"systemctl (enable|disable) (greetd|sddm)\.service", call)]
+
+    def test_takes_the_place_of_another_login_screen(self):
+        link = self.tmp / "display-manager.service"
+        link.symlink_to("/usr/lib/systemd/system/sddm.service")
+        swap = ["systemctl disable sddm.service", "systemctl enable greetd.service"]
+        out, calls = self.full()
+        self.assertEqual(self.login(calls), swap)
+        self.assertEqual(self.find(out, "login screen"), "quickgreet, in place of sddm")
+
+        self.broken = "*'enable greetd'*"
+        self.assertEqual(self.login(self.full()[1]), swap + ["systemctl enable sddm.service"], "left without a login screen")
+
+        self.broken = "nothing"
+        link.unlink()
+        link.symlink_to("/usr/lib/systemd/system/greetd.service")
+        self.assertEqual(self.login(self.full()[1]), swap[1:])
+
+    def test_other_options_leave_the_login_screen_alone(self):
+        (self.tmp / "display-manager.service").symlink_to("/usr/lib/systemd/system/sddm.service")
+        self.assertNotIn("systemctl disable sddm.service", self.full("y\n\n", ("--config",))[1])
+
+    def network(self, calls):
+        return [call for call in calls if re.search(r"NetworkManager\.service|iwd|networkd", call)]
+
+    def test_takes_the_place_of_another_network_manager(self):
+        self.assertEqual(self.network(self.full()[1]), ["systemctl enable --now NetworkManager.service"])
+
+        self.units = {"iwd.service", "systemd-networkd.service"}
+        out, calls = self.full()
+        # Without --now, or the network would go away in the middle.
+        self.assertEqual(self.network(calls), ["systemctl enable NetworkManager.service", "systemctl disable iwd.service", "systemctl disable systemd-networkd.service"])
+        self.assertIn("in place of iwd systemd-networkd", self.find(out, "network"))
+
+        self.broken = "*'enable NetworkManager'*"
+        self.assertEqual(self.network(self.full()[1]), ["systemctl enable NetworkManager.service"], "left without a network")
+
+        # iwd working for NetworkManager.
+        self.broken = "nothing"
+        self.units.add("NetworkManager.service")
+        self.assertEqual(self.network(self.full()[1]), ["systemctl enable --now NetworkManager.service"])
+
+    def test_change(self):
+        (self.tmp / "display-manager.service").symlink_to("/usr/lib/systemd/system/sddm.service")
+        self.units = {"iwd.service"}
+        self.usb("1-2:1.0", "e0", "01", "01")
+        # Keyboard, WhiteSur, bluetooth, login screen, network, and then go on.
+        out, calls = self.full("c\nde neo\nn\nn\nn\nn\n\n")
+        self.assertEqual(self.keyboard_saved(), ("de", "neo"))
+        self.assertEqual(self.used_icons(), "Adwaita")
+        self.assertNotIn("bluez", self.packages(calls))
+        self.assertEqual(self.login(calls), [])
+        self.assertFalse(self.greetd.exists())
+        self.assertEqual(self.network(calls), [])
+        self.assertEqual(out.count("==== Full install"), 2)
+
+        # Enter to everything is what was found.
+        shutil.rmtree(self.config)
+        self.config.mkdir()
+        _, calls = self.full("c\n\n\n\n\n\n\n\n")
+        self.assertIn(f"theme --dest {self.icons} --theme red --alternative", calls)
+        self.assertIn("bluez", self.packages(calls))
+        self.assertEqual(self.login(calls), ["systemctl disable sddm.service", "systemctl enable greetd.service"])
+
+    def keyboard_saved(self):
+        text = (self.config / self.INPUT).read_text()
+        return tuple(re.search(rf'\t{key} = "(.*)"', text).group(1) for key in ("kb_layout", "kb_variant"))
+
+    def test_change_can_start_over(self):
+        self.install("--update")
+        self.write("hypr/hyprland/gaming.lua", MINE)
+        # Settings, keyboard, WhiteSur and bluetooth.
+        self.full("c\nn\n\n\n\n\n")
+        self.assertNotEqual((self.config / "hypr/hyprland/gaming.lua").read_text(), MINE)
+
+    def test_pacman_asks_when_it_has_to(self):
+        self.broken = "*--noconfirm*"
+        _, calls = self.full()
+        tries = [call for call in calls if call.startswith("pacman ")]
+        self.assertEqual(tries[1:], [tries[0].replace(" --noconfirm", "")])
+
+    def test_nothing_else_happens_when_pacman_fails(self):
+        self.broken = "pacman*"
+        _, calls = self.full(ok=False)
+        self.assertTrue(calls[-1].startswith("pacman "))
+        self.assertEqual(list(self.config.iterdir()), [])
+
+    def test_dry_run_only_tells(self):
+        self.card(0, "amdgpu")
+        out, calls = self.full("", ("--dry-run", "--full"))
+        self.assertEqual(calls, [])
+        self.assertEqual(self.find(out, "graphics"), "amdgpu")
+        self.assertIn("new      qsbar/shell.qml", out)
+        self.assertEqual(list(self.config.iterdir()), [])
 
 
 class Check(InstallTest):

@@ -120,10 +120,27 @@ quicklock
 quickgreet
 "
 
+# What may be managing the network instead of NetworkManager, the one the bar talks to.
+OTHER_NETWORKS="
+connman
+dhcpcd
+iwd
+systemd-networkd
+"
+
 GREETER_DIR=${QUICKGREET_DIR:-/var/lib/quickgreet}
 VCONSOLE_CONF=${VCONSOLE_CONF:-/etc/vconsole.conf}
+DISPLAY_MANAGER=${DISPLAY_MANAGER:-/etc/systemd/system/display-manager.service}
+SYS_DIR=${SYS_DIR:-/sys}
 WANT_BLUETOOTH=no
 WANT_THEME=no
+WANT_LOGIN=yes
+WANT_NETWORK=yes
+UNATTENDED=no
+SYNC_MODE=install
+OWN_ICONS=""
+OTHER_LOGIN=""
+OTHER_NETWORK=""
 KB_LAYOUT=""
 KB_VARIANT=""
 
@@ -144,35 +161,39 @@ have() {
     command -v "$1" >/dev/null 2>&1
 }
 
+# confirm <question> [yes]: the second one is what Enter, or nobody to answer, means.
 confirm() {
-    printf '%s [y/N]: ' "$1"
-    read -r reply
-    case "$reply" in
+    if [ "${2:-no}" = yes ]; then
+        printf '%s [Y/n]: ' "$1"
+    else
+        printf '%s [y/N]: ' "$1"
+    fi
+    read -r reply || echo
+    case "${reply:-${2:-no}}" in
         [yY] | [yY][eE][sS]) return 0 ;;
         *) return 1 ;;
     esac
 }
 
 ask_bluetooth() {
-    if confirm "Install bluetooth support and enable its service?"; then
+    if confirm "Install bluetooth support and enable its service?" "$WANT_BLUETOOTH"; then
         WANT_BLUETOOTH=yes
+    else
+        WANT_BLUETOOTH=no
     fi
 }
 
 ask_theme() {
-    if confirm "Install the WhiteSur icon theme (red) and use it?"; then
+    if confirm "Install the WhiteSur icon theme (red) and use it?" "$WANT_THEME"; then
         WANT_THEME=yes
         ask_alternative
+    else
+        WANT_THEME=no
     fi
 }
 
-# Enter, or nobody to answer, means yes.
 ask_alternative() {
-    printf 'Use the alternative app icons instead of the macOS ones (recommended)? [Y/n]: '
-    read -r reply || echo
-    case "$reply" in
-        [nN] | [nN][oO]) THEME_ALTERNATIVE= ;;
-    esac
+    confirm "Use the alternative app icons instead of the macOS ones (recommended)?" yes || THEME_ALTERNATIVE=
 }
 
 vconsole() {
@@ -200,6 +221,12 @@ system_keyboard() {
     echo "$kb_layout $kb_variant"
 }
 
+use_system_keyboard() {
+    read -r KB_LAYOUT KB_VARIANT <<EOF
+$(system_keyboard)
+EOF
+}
+
 valid_keyboard() {
     case "$1$2" in
         *[!A-Za-z0-9_,-]*) return 1 ;;
@@ -210,9 +237,7 @@ valid_keyboard() {
 # Only when nothing was picked yet: input.lua is what qsbar's Settings writes.
 ask_keyboard() {
     [ ! -e "$CONFIG_DIR/hypr/hyprland/input.lua" ] || return 0
-    read -r KB_LAYOUT KB_VARIANT <<EOF
-$(system_keyboard)
-EOF
+    [ -n "$KB_LAYOUT" ] || use_system_keyboard
     tries=0
     while [ "$tries" -lt 3 ]; do
         tries=$((tries + 1))
@@ -265,24 +290,55 @@ check_dotfiles() {
 
 install_packages() {
     echo "==> Installing packages"
+    if [ "$UNATTENDED" = yes ]; then
+        ! sudo pacman -Syu --needed --noconfirm "$@" || return 0
+        echo "  pacman could not do it by itself, trying again with its questions"
+    fi
     sudo pacman -Syu --needed "$@"
 }
 
 app_packages() {
-    packages="$SHELL_PKGS $APPS"
-    if [ "$WANT_BLUETOOTH" = yes ]; then
-        packages="$packages $BLUETOOTH_PKGS"
-    fi
-    if has_backlight; then
-        packages="$packages $BACKLIGHT_PKGS"
-    fi
-    if has_multilib; then
-        packages="$packages $MULTILIB_PKGS"
-    else
-        # On stderr, because the caller reads the package list from stdout.
-        echo "  multilib is disabled in /etc/pacman.conf, skipping:" $MULTILIB_PKGS >&2
-    fi
-    echo "$packages"
+    echo "$SHELL_PKGS $APPS"
+    [ "$WANT_BLUETOOTH" = no ] || echo "$BLUETOOTH_PKGS"
+    ! has_backlight || echo "$BACKLIGHT_PKGS"
+    ! has_multilib || echo "$MULTILIB_PKGS"
+    provider_packages
+}
+
+# Several packages can do these jobs, and the first one of pacman's list is the wrong one here: jack2, and the Vulkan
+# driver of NVIDIA whatever the graphics card is. A job somebody already does stays with them.
+provider_packages() {
+    for package in pipewire-jack $(graphics_packages); do
+        case "$package" in
+            pipewire-jack) job=jack ;;
+            *) job=$package ;;
+        esac
+        pacman -T "$job" >/dev/null || echo "$package"
+    done
+}
+
+# The kernel driver in use by each graphics card.
+graphics_drivers() {
+    for card in "$SYS_DIR"/class/drm/card[0-9] "$SYS_DIR"/class/drm/card[0-9][0-9]; do
+        [ ! -e "$card/device/driver" ] || basename "$(readlink -f "$card/device/driver")"
+    done | sort -u
+}
+
+graphics_packages() {
+    drivers=$(graphics_drivers)
+    for driver in ${drivers:-none}; do
+        case "$driver" in
+            amdgpu | radeon) package=vulkan-radeon ;;
+            i915 | xe) package=vulkan-intel ;;
+            nouveau) package=vulkan-nouveau ;;
+            # env.lua sends the video decoding of NVIDIA to libva-nvidia-driver.
+            nvidia) package=nvidia-utils; echo libva-nvidia-driver ;;
+            # Virtual machines.
+            *) package=vulkan-swrast ;;
+        esac
+        echo "$package"
+        ! has_multilib || echo "lib32-$package"
+    done | sort -u
 }
 
 has_multilib() {
@@ -290,8 +346,20 @@ has_multilib() {
 }
 
 has_backlight() {
-    for dev in /sys/class/backlight/*; do
-        [ -e "$dev" ] && return 0
+    for dev in "$SYS_DIR"/class/backlight/*; do
+        [ ! -e "$dev" ] || return 0
+    done
+    return 1
+}
+
+has_bluetooth() {
+    for dev in "$SYS_DIR"/class/bluetooth/hci*; do
+        [ ! -e "$dev" ] || return 0
+    done
+    # Before its module is loaded, an USB adapter still says what it is: wireless, radio, bluetooth.
+    for dev in "$SYS_DIR"/bus/usb/devices/*; do
+        kind=$(cat "$dev/bInterfaceClass" "$dev/bInterfaceSubClass" "$dev/bInterfaceProtocol" 2>/dev/null | tr -d '\n')
+        [ "$kind" != e00101 ] || return 0
     done
     return 1
 }
@@ -302,7 +370,10 @@ install_flatpaks() {
         echo "  flatpak is not installed, skipping"
         return
     fi
-    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    if ! flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; then
+        echo "  could not add Flathub, skipping"
+        return
+    fi
     # shellcheck disable=SC2086
     flatpak install -y --noninteractive flathub $FLATPAKS || echo "  some Flatpak apps could not be installed"
 }
@@ -561,7 +632,15 @@ install_greeter() {
         "${vt:-1}" "${layout:-us}" "$variant" | sudo tee "$greetd_config" >/dev/null
     echo "  keyboard ${layout:-us}, from $(keyboard_config)"
 
-    sudo systemctl enable greetd.service || echo "  could not enable greetd.service, disable the display manager it replaces first"
+    [ -z "$OTHER_LOGIN" ] || sudo systemctl disable "$OTHER_LOGIN.service" || true
+    if sudo systemctl enable greetd.service; then
+        [ -z "$OTHER_LOGIN" ] || echo "  to go back to $OTHER_LOGIN: sudo systemctl disable greetd && sudo systemctl enable $OTHER_LOGIN"
+    elif [ -n "$OTHER_LOGIN" ]; then
+        echo "  could not enable greetd.service, $OTHER_LOGIN stays"
+        sudo systemctl enable "$OTHER_LOGIN.service" || true
+    else
+        echo "  could not enable greetd.service, disable the display manager it replaces first"
+    fi
 }
 
 # Into ~/.local/share/icons. Returns 1 on failure, so --full can go on without the theme.
@@ -580,21 +659,21 @@ install_theme() {
         echo "  could not install $THEME_NAME" >&2
         return 1
     fi
-    use_theme
+    use_theme "$THEME_NAME"
 }
 
 # theme.lua is what qsbar's Settings and Hyprland read, xsettingsd.conf is for X11 apps.
 use_theme() {
     for file in hypr/hyprland/theme.lua xsettingsd/xsettingsd.conf; do
         [ ! -f "$CONFIG_DIR/$file" ] || sed -i --follow-symlinks \
-            -e "s/^\([[:space:]]*icon_theme = \)\"[^\"]*\"/\1\"$THEME_NAME\"/" \
-            -e "s/^\(Net\/IconThemeName \)\"[^\"]*\"/\1\"$THEME_NAME\"/" \
+            -e "s/^\([[:space:]]*icon_theme = \)\"[^\"]*\"/\1\"$1\"/" \
+            -e "s/^\(Net\/IconThemeName \)\"[^\"]*\"/\1\"$1\"/" \
             "$CONFIG_DIR/$file"
     done
     if have gsettings; then
-        gsettings set org.gnome.desktop.interface icon-theme "$THEME_NAME" || true
+        gsettings set org.gnome.desktop.interface icon-theme "$1" || true
     fi
-    echo "  using $THEME_NAME"
+    echo "  using $1"
 }
 
 enable_unit() {
@@ -605,10 +684,30 @@ enable_unit() {
     fi
 }
 
+# Both at once would fight for the network, so nothing changes until the next boot and this install keeps its own.
+replace_network() {
+    if [ "$WANT_NETWORK" = no ]; then
+        echo "  NetworkManager skipped, $OTHER_NETWORK stays"
+        return
+    fi
+    if sudo systemctl enable NetworkManager.service; then
+        for name in $OTHER_NETWORK; do
+            sudo systemctl disable "$name.service" || echo "  could not disable $name"
+        done
+        echo "  NetworkManager takes over from $OTHER_NETWORK at the next boot, and asks for the Wi-Fi password again"
+    else
+        echo "  could not enable NetworkManager.service, $OTHER_NETWORK stays"
+    fi
+}
+
 enable_services() {
     echo "==> Enabling services"
     for unit in $SERVICES; do
-        enable_unit "$unit"
+        if [ "$unit" = NetworkManager.service ] && [ -n "$OTHER_NETWORK" ]; then
+            replace_network
+        else
+            enable_unit "$unit"
+        fi
     done
 
     if [ "$WANT_BLUETOOTH" = yes ]; then
@@ -628,7 +727,7 @@ post_fixes() {
     fi
 
     if have gsettings; then
-        gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
+        gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" || true
     fi
 }
 
@@ -637,7 +736,9 @@ run_fonts() {
 }
 
 run_apps() {
+    ! has_bluetooth || WANT_BLUETOOTH=yes
     ask_bluetooth
+    has_multilib || echo "  multilib is disabled in /etc/pacman.conf, skipping:" $MULTILIB_PKGS >&2
     install_packages $(app_packages)
     install_flatpaks
     enable_services
@@ -661,21 +762,195 @@ run_update() {
     fi
 }
 
+hyprland_option() {
+    hyprctl -i 0 getoption "$1" 2>/dev/null | awk '/^str: / { value = $2 } /^set: true/ && value != "[[EMPTY]]" { print value }'
+}
+
+# Whatever is being typed with now: the one picked in Settings, the one of another Hyprland config, or the console's.
+detect_keyboard() {
+    [ ! -e "$CONFIG_DIR/hypr/hyprland/input.lua" ] || return 0
+    if [ "$SYNC_MODE" = update ]; then
+        KB_LAYOUT=$(hypr_input kb_layout)
+        KB_VARIANT=$(hypr_input kb_variant)
+    elif have hyprctl; then
+        KB_LAYOUT=$(hyprland_option input:kb_layout)
+        KB_VARIANT=$(hyprland_option input:kb_variant)
+    fi
+    if [ -z "$KB_LAYOUT" ] || ! valid_keyboard "$KB_LAYOUT" "$KB_VARIANT"; then
+        use_system_keyboard
+    fi
+}
+
+current_icons() {
+    icons=$(sed -n 's/^[[:space:]]*icon_theme = "\([^"]*\)".*/\1/p' "$CONFIG_DIR/hypr/hyprland/theme.lua" 2>/dev/null) || true
+    if [ -z "$icons" ] && have gsettings; then
+        icons=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "'") || true
+    fi
+    echo "$icons"
+}
+
+# WhiteSur only takes the place of the icons that nobody picked.
+detect_icons() {
+    icons=$(current_icons)
+    case "$icons" in
+        "" | Adwaita* | breeze* | gnome | hicolor) ;;
+        *)
+            for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons" /usr/share/icons; do
+                [ ! -d "$dir/$icons" ] || OWN_ICONS=$icons
+            done
+            ;;
+    esac
+    if [ -z "$OWN_ICONS" ] && [ "$SYNC_MODE" = install ]; then
+        WANT_THEME=yes
+    fi
+}
+
+detect() {
+    # With these dots already here, --full is an --update that also looks after the packages.
+    [ ! -f "$CONFIG_DIR/qsbar/shell.qml" ] || SYNC_MODE=update
+    ! has_bluetooth || WANT_BLUETOOTH=yes
+    detect_keyboard
+    detect_icons
+
+    if [ -L "$DISPLAY_MANAGER" ]; then
+        OTHER_LOGIN=$(basename "$(readlink "$DISPLAY_MANAGER")" .service)
+        [ "$OTHER_LOGIN" != greetd ] || OTHER_LOGIN=""
+    fi
+
+    if ! systemctl is-enabled NetworkManager.service >/dev/null 2>&1; then
+        for name in $OTHER_NETWORKS; do
+            ! systemctl is-enabled "$name.service" >/dev/null 2>&1 || OTHER_NETWORK="$OTHER_NETWORK${OTHER_NETWORK:+ }$name"
+        done
+    fi
+}
+
+found() {
+    printf '  %-13s %s\n' "$1" "$2"
+}
+
+# What is going to happen, in words of who is installing. Also puts together the list of packages.
+describe() {
+    PACKAGES="$FONTS $(app_packages)"
+    # shellcheck disable=SC2086
+    missing=$(pacman -T $PACKAGES | wc -l) || true
+
+    echo "==== Full install, for this computer ===="
+    if [ "$SYNC_MODE" = update ]; then
+        found dotfiles "already here: updated, and your settings stay"
+    else
+        found dotfiles "new: they replace what is in $CONFIG_DIR, with a backup"
+    fi
+    found packages "$missing missing, installed with what they need, and the system is updated"
+    drivers=$(graphics_drivers | tr '\n' ' ')
+    case "$drivers" in
+        "") found graphics "no driver found, the processor draws everything" ;;
+        *nouveau*) found graphics "$drivers(NVIDIA's own driver is faster: https://wiki.archlinux.org/title/NVIDIA)" ;;
+        *) found graphics "$drivers" ;;
+    esac
+    if [ -n "$KB_LAYOUT" ]; then
+        found keyboard "$KB_LAYOUT $KB_VARIANT"
+    else
+        layout=$(hypr_input kb_layout)
+        variant=$(hypr_input kb_variant)
+        found keyboard "$layout${variant:+ $variant}, as in Settings"
+    fi
+    if [ "$WANT_THEME" = yes ]; then
+        found icons "WhiteSur, in red"
+    elif [ "$SYNC_MODE" = update ]; then
+        found icons "$(current_icons), as in Settings"
+    else
+        found icons "${OWN_ICONS:-Adwaita}"
+    fi
+    if [ "$WANT_BLUETOOTH" = yes ]; then
+        found bluetooth yes
+    elif has_bluetooth; then
+        found bluetooth no
+    else
+        found bluetooth "no, there is no adapter"
+    fi
+    if has_multilib; then
+        found steam yes
+    else
+        found steam "no, multilib is disabled in /etc/pacman.conf"
+    fi
+    if [ "$WANT_LOGIN" = no ]; then
+        found "login screen" "$OTHER_LOGIN stays"
+    else
+        found "login screen" "quickgreet${OTHER_LOGIN:+, in place of $OTHER_LOGIN}"
+    fi
+    if [ -z "$OTHER_NETWORK" ]; then
+        found network NetworkManager
+    elif [ "$WANT_NETWORK" = yes ]; then
+        found network "NetworkManager, in place of $OTHER_NETWORK from the next boot on (it asks for the Wi-Fi password again)"
+    else
+        found network "$OTHER_NETWORK stays, and the network part of the bar does not work"
+    fi
+}
+
+change() {
+    if [ "$SYNC_MODE" = update ] && ! confirm "Keep your settings of these dots (monitors, theme, startup apps...)?" yes; then
+        SYNC_MODE=install
+    fi
+    ask_keyboard
+    ask_theme
+    ask_bluetooth
+    if [ -n "$OTHER_LOGIN" ]; then
+        WANT_LOGIN=no
+        ! confirm "Use quickgreet as the login screen, in place of $OTHER_LOGIN?" yes || WANT_LOGIN=yes
+    fi
+    if [ -n "$OTHER_NETWORK" ]; then
+        WANT_NETWORK=no
+        ! confirm "Let NetworkManager take over from $OTHER_NETWORK at the next boot?" yes || WANT_NETWORK=yes
+    fi
+}
+
+# False to change something.
+go_on() {
+    printf 'Enter to install, c to change something, n to cancel: '
+    read -r reply || { echo; die "cancelled"; }
+    case "$reply" in
+        "" | [yY] | [yY][eE][sS]) return 0 ;;
+        [cC] | [cC][hH][aA][nN][gG][eE]) return 1 ;;
+        *) die "cancelled" ;;
+    esac
+}
+
+# The password once: downloading takes longer than sudo remembers it.
+keep_sudo() {
+    sudo -v || die "sudo did not accept the password"
+    (while sleep 60 && kill -0 "$$" && sudo -n -v; do :; done) </dev/null >/dev/null 2>&1 &
+    # shellcheck disable=SC2064
+    trap "kill $! 2>/dev/null || true" EXIT
+}
+
 run_full() {
     check_dotfiles_dir
-    confirm "Full install: overwrites $CONFIG_DIR, installs the login screen and every package listed. Continue?" || die "cancelled"
-    ask_bluetooth
-    ask_theme
-    ask_keyboard
-    install_packages $FONTS $(app_packages)
+    detect
+    describe
+    until go_on; do
+        change
+        describe
+    done
+
+    keep_sudo
+    UNATTENDED=yes
+    # shellcheck disable=SC2086
+    install_packages $PACKAGES || die "pacman stopped, and the dotfiles were not touched"
     have rsync || die "rsync is still not available after package install"
     install_flatpaks
-    install_config
+    sync_dotfiles "$SYNC_MODE"
     write_keyboard
-    [ "$WANT_THEME" = no ] || install_theme || echo "  going on without it"
-    install_greeter
+    if [ "$WANT_THEME" = yes ]; then
+        install_theme || echo "  going on without it"
+    elif [ "$SYNC_MODE" = install ] && [ -n "$OWN_ICONS" ]; then
+        use_theme "$OWN_ICONS"
+    fi
+    [ "$WANT_LOGIN" = no ] || install_greeter
     enable_services
     post_fixes
+    if [ "$SYNC_MODE" = install ] || [ -n "$OTHER_LOGIN$OTHER_NETWORK" ]; then
+        echo "Reboot to finish."
+    fi
 }
 
 run_restore() {
@@ -809,7 +1084,14 @@ run_preview() {
     case "$1" in
         "" | --update) update_config ;;
         --config) install_config ;;
-        *) die "--dry-run only works with --update or --config" ;;
+        --full)
+            detect
+            describe
+            sync_dotfiles "$SYNC_MODE"
+            echo "Nothing was changed."
+            return
+            ;;
+        *) die "--dry-run only works with --update, --config or --full" ;;
     esac
     if [ "$1" = --config ] || [ -d /usr/share/quickgreet ]; then
         echo "  the login screen in /usr/share/quickgreet would be refreshed too"
@@ -859,14 +1141,16 @@ Run without arguments to open the interactive menu, or pass one option:
   --fonts      Install font packages only
   --apps       Install shell & app packages (optional Bluetooth), Flatpak apps, enable services, and apply post-install fixes
   --config     Sync dotfiles into \$XDG_CONFIG_HOME (backing up replaced files) and install quickgreet
-  --full       Full install (fonts, programs, configs, login screen, services, and post-install fixes)
+  --full       Full install (fonts, programs, configs, login screen, services, and post-install fixes),
+               for what it finds on this computer; shows it and asks only once
   --greeter    Install/update only the quickgreet login screen and enable greetd
   --theme      Install the WhiteSur icon theme (red) and use it
   --update     Update dotfiles, preserving local customizations and keeping one backup
   --restore    Put back the files saved in one of the ~/.config_backup_* folders
   --check      Look for missing packages, disabled services and config errors, without changing anything
-  --dry-run [--update|--config]
-               List the files --update (the default) or --config would add, replace or delete
+  --dry-run [--update|--config|--full]
+               List the files --update (the default) or --config would add, replace or delete;
+               with --full, also what it finds on this computer
   -h, --help   Show this help message and exit
 EOF
 }
