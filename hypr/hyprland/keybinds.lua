@@ -55,7 +55,7 @@ local function zoom(step)
 	end
 end
 
-hl.bind(super("space"), launcher("fuzzel"))
+hl.bind(super("space"), menu("launcher.sh"))
 hl.bind(super("Return"), script("launch_first_available.sh", terminals))
 hl.bind(super("T"), script("launch_first_available.sh", terminals))
 hl.bind(super("E"), script("launch_default.sh", "--focus filemanager 'luciole' 'nautilus' 'thunar' 'dolphin' 'nemo' 'pcmanfm'"))

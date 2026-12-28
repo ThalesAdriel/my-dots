@@ -73,6 +73,7 @@ MUTATIONS = [
     ("no Flathub, no install", "install.sh", '        echo "  could not add Flathub, skipping"\n        return\n', "        return 1\n", "test_install.Full.test_goes_on_without_flathub"),
     ("no theme, no install", "install.sh", 'install_theme || echo "  going on without it"', "install_theme", "test_install.Full.test_goes_on_when_the_theme_fails"),
     ("answers in the change menu ignored", "install.sh", "        WANT_LOGIN=no\n        ! confirm", "        ! confirm", "test_install.Full.test_change"),
+    ("app launcher with other icons", "hypr/hyprland/scripts/launcher.sh", '${icons:+"--icon-theme=$icons"}', "", "test_keybinds.Keybinds.test_app_launcher_has_the_icons_of_the_theme"),
     ("Plank ignores the monitor", "qsbar/services/PlankService.qml", "const wins = root.windowsFrom(item, monitor);", "const wins = item.windows || [];", "test_qml.PlankMonitor.test_window_of_the_clicked_monitor_wins"),
     ("Plank stays on the focused window", "qsbar/services/PlankService.qml", "wins.find(w => !w.focused) || wins[0]", "wins[0]", "test_qml.PlankMonitor.test_next_window_stays_on_the_monitor"),
     ("every monitor has every window", "qsbar/services/PlankService.qml", "monitor < 0 || win.monitor === monitor", "true", "test_qml.PlankMonitor.test_only_the_windows_of_each_monitor"),

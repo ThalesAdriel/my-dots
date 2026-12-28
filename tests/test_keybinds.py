@@ -40,6 +40,16 @@ echo "fake,backlight,$level,$level%,100"
     def invert(self, value):
         self.write("hypr/hyprland/input.lua", f'-- qsbar-input: {{"kb_layout":"br","invert_brightness_keys":{value}}}\n')
 
+    def test_app_launcher_has_the_icons_of_the_theme(self):
+        self.stub("pkill", "exit 1\n")
+        self.stub("fuzzel", f'echo "$#$*" > "{self.tmp}/fuzzel"\n')
+        theme = self.config / "hypr/hyprland/theme.lua"
+        for text, expected in (('return {\n\ticon_theme = "My Icons",\n}\n', "1--icon-theme=My Icons"), ("return {}\n", "0"), (None, "0")):
+            with self.subTest(text=text):
+                theme.write_text(text) if text else theme.unlink()
+                self.run_ok(["sh", "-c", self.binds["SUPER + space"]])
+                self.assertEqual((self.tmp / "fuzzel").read_text().strip(), expected)
+
     def test_default_direction(self):
         self.assertEqual(self.press("XF86MonBrightnessUp"), 60)
         self.assertEqual(self.press("XF86MonBrightnessDown"), 50)

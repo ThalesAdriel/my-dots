@@ -174,7 +174,7 @@ Column {
         const dirLabels = { l: "left", r: "right", u: "up", d: "down" };
 
         // Apps & Launchers
-        if (/^launcher\(\s*"fuzzel"\s*\)$/.test(expr))
+        if (/launcher\.sh/.test(expr))
             return { action: "Application launcher (Fuzzel)", category: "Apps & Launchers" };
         if (/launch_first_available\.sh",\s*terminals/.test(expr))
             return { action: "Open terminal", category: "Apps & Launchers" };
