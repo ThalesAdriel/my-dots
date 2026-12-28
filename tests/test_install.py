@@ -196,6 +196,72 @@ class Config(InstallTest):
             self.assertFalse((self.config / name).exists(), name)
 
 
+class RunningDesktop(InstallTest):
+    """Whoever updates has the old version open, and has to end up with the keys and the bar of the new one."""
+
+    KEYS = "hypr/hyprland/keybinds.lua"
+
+    def setUp(self):
+        super().setUp()
+        self.log = self.tmp / "log"
+        self.open = self.tmp / "bar-open"
+        self.open.touch()
+        self.stub("hyprctl", f'''case "$*" in
+instances) printf 'instance one_1:\\n\\ttime: 1\\n\\tpid: 1\\n\\twl socket: wayland-1\\n\\n' ;;
+"-i one_1 reload") echo "reload $(head -c 10 "{self.config / self.KEYS}")" >> "{self.log}" ;;
+"-i one_1 dispatch "*) [ -e "{self.open}" ] && echo "two bars" >> "{self.log}"; echo "$4" >> "{self.log}" ;;
+*) echo "unexpected $*" >> "{self.log}" ;;
+esac
+''')
+        # It takes a moment to close, like the real one.
+        self.stub("qs", f'''[ "$2 $3 $4" = "-p {self.config}/qsbar/shell.qml --any-display" ] || exit 9
+case "$1" in
+kill) [ -e "{self.open}" ] || exit 1; echo kill >> "{self.log}"; (sleep 0.3; rm "{self.open}") >/dev/null 2>&1 & ;;
+list) if [ -e "{self.open}" ]; then echo "Instance abc:"; else echo "No running instances"; fi ;;
+esac
+''')
+        self.write(self.KEYS, MINE)
+
+    def happened(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def expected(self, keys):
+        return [f"reload {keys[:10]}", "kill", f"hl.dsp.exec_cmd([[{self.config}/qsbar/qsbar]])"]
+
+    def test_the_new_keys_and_the_new_bar(self):
+        for mode in ("--update", "--config"):
+            with self.subTest(mode=mode):
+                self.write(self.KEYS, MINE)
+                self.log.unlink(missing_ok=True)
+                self.open.touch()
+                self.install(mode)
+                self.assertEqual(self.happened(), self.expected((REPO / self.KEYS).read_text()))
+
+    def test_restore_too(self):
+        self.install("--update")
+        self.log.unlink()
+        self.open.touch()
+        self.run_ok(["sh", str(REPO / "install.sh"), "--restore"], input="1\n")
+        self.assertEqual(self.happened(), self.expected(MINE))
+
+    def test_a_closed_bar_stays_closed(self):
+        self.open.unlink()
+        self.install("--update")
+        self.assertEqual(self.happened(), self.expected((REPO / self.KEYS).read_text())[:1])
+
+    def test_dry_run_touches_nothing(self):
+        self.install("--dry-run")
+        self.assertEqual(self.happened(), [])
+
+    def test_what_opens_the_bar(self):
+        self.install("--config")
+        self.stub("qs", 'echo "$@"; env\n')
+        out = self.run_ok([str(self.config / "qsbar/qsbar")])
+        self.assertTrue(out.startswith(f"-p {self.config}/qsbar/shell.qml\n"), out)
+        self.assertRegex(out, r"(?m)^MALLOC_CONF=.*thp:never")
+        self.assertIn('hl.exec_cmd(home .. "/.config/qsbar/qsbar")', (REPO / "hypr/hyprland/execs.lua").read_text())
+
+
 class Restore(InstallTest):
     def restore(self, answer="1\n"):
         return self.run_ok(["sh", str(REPO / "install.sh"), "--restore"], input=answer)

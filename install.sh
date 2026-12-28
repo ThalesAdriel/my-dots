@@ -316,6 +316,31 @@ mark_executables() {
         done
 }
 
+# True when the bar was open and is not anymore: the next one has to find the notifications and the tray free.
+stop_bar() {
+    [ -x "$CONFIG_DIR/qsbar/qsbar" ] || return 1
+    qs kill -p "$CONFIG_DIR/qsbar/shell.qml" --any-display >/dev/null 2>&1 || return 1
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        qs list -p "$CONFIG_DIR/qsbar/shell.qml" --any-display 2>/dev/null | grep -q '^Instance' || break
+        sleep 0.1
+    done
+}
+
+# Neither picks up an update for sure. Hyprland does not notice files that the backup moved away, and the bar cannot
+# always load the new ones over the old, which leaves the keys of one version talking to the bar of the other.
+restart_desktop() {
+    have hyprctl || return 0
+    hyprctl instances 2>/dev/null | sed -n 's/^instance \(.*\):$/\1/p' | while IFS= read -r instance; do
+        echo "==> Reloading Hyprland and the bar"
+        if ! hyprctl -i "$instance" reload >/dev/null 2>&1; then
+            echo "  Hyprland did not answer, log out and in again"
+        elif stop_bar; then
+            hyprctl -i "$instance" dispatch "hl.dsp.exec_cmd([[$CONFIG_DIR/qsbar/qsbar]])" >/dev/null 2>&1 ||
+                echo "  the bar did not open again, log out and in again"
+        fi
+    done
+}
+
 # Sync each top-level folder individually, so unrelated folders in $CONFIG_DIR are never touched.
 # Files removed from the repo are only cleaned up inside OWNED_DIRS.
 # Mode: "install" (a dated backup each time) or "update" (preserves LOCAL_CONFIGS, keeps only the last backup).
@@ -406,6 +431,7 @@ sync_dotfiles() {
     fi
 
     mark_executables
+    restart_desktop
 }
 
 # One line per file whose content would change. Same options as the real sync, plus --dry-run.
@@ -478,6 +504,8 @@ restore_backup() {
     else
         echo "  replaced files saved in $undo"
     fi
+
+    restart_desktop
 }
 
 # input.lua is written by qsbar's Settings and overrides general.lua, same as in hyprland.lua.

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Opens the bar, at the login and after an update.
+set -eu
+
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+
+# thp:never because a kernel with huge pages always on keeps 2 MB in RAM for every few KB the bar touches.
+# dirty_decay_ms because what a closed panel used otherwise only starts going back after ten seconds.
+export MALLOC_CONF=narenas:2,background_thread:true,thp:never,dirty_decay_ms:1000
+
+# NVIDIA's EGL alone when it is the only GPU: glvnd would also load Mesa and its LLVM, unused.
+egl=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+if [ -e "$egl" ] && ! ls -l /sys/class/drm/card[0-9]/device/driver /sys/class/drm/card[0-9][0-9]/device/driver 2>/dev/null | grep -qv '/nvidia$'; then
+    export __EGL_VENDOR_LIBRARY_FILENAMES="$egl"
+fi
+
+exec qs -p "$DIR/shell.qml"
