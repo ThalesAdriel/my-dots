@@ -32,6 +32,7 @@ PRESERVED = [
     "hypr/hyprland/monitors.lua",
     "hypr/hyprland/gaming.lua",
     "hypr/hyprland/autostart.lua",
+    "hypr/hyprland/user.lua",
     "hypr/hypridle.conf",
     "quicklock/quicklock.json",
     "quickgreet/quickgreet.json",

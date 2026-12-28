@@ -64,6 +64,19 @@ is "greeter can read the layout qsbar saves" "$(printf 'layout=us\nvariant=intl'
 is "qsbar can write it without sudo" yes "$([ -w /var/lib/quickgreet/keyboard ] && echo yes)"
 config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
 
+echo "== user.lua"
+user=$XDG_CONFIG_HOME/hypr/hyprland/user.lua
+cp "$user" "$XDG_RUNTIME_DIR/user.lua"
+# Every example in it, as if I had taken the comment off all of them.
+sed -i 's/^-- \(hl\..*\)/\1/' "$user"
+is "its examples are there" yes "$([ "$(grep -c '^hl\.' "$user")" -gt 4 ] && echo yes)"
+config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+echo 'hl.config({ general = { not_an_option = 1 } })' >"$user"
+is "it is read" 1 "$(Hyprland --verify-config --config "$XDG_CONFIG_HOME/hypr/hyprland.lua" 2>&1 | grep -c not_an_option)"
+rm "$user"
+config_ok "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+cp "$XDG_RUNTIME_DIR/user.lua" "$user"
+
 echo "== --check"
 check=$("$repo/install.sh" --check) && code=0 || code=$?
 echo "$check"

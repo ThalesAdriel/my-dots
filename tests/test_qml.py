@@ -52,6 +52,20 @@ class Qml(Sandbox):
         self.assertIn("RESULT ", result.stdout, result.stdout)
         return result.stdout
 
+    def settings_file(self, shell_qml):
+        shell = hashlib.md5(str(shell_qml).encode()).hexdigest()
+        return self.tmp / f"state/quickshell/by-shell/{shell}/settings.json"
+
+    def copy(self, test, **settings):
+        """The bar with one of tests/qml in the place of its shell.qml, and what was picked in Settings before."""
+        target = self.tmp / "qsbar"
+        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
+        shutil.copy(REPO / "tests/qml" / test, target / "shell.qml")
+        saved = self.settings_file(target / "shell.qml")
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text(json.dumps(settings))
+        return target
+
 
 class BrightnessOption(Qml):
     def setUp(self):
@@ -215,8 +229,7 @@ class Monitors(Wayland):
 
     def setUp(self):
         super().setUp()
-        shell = hashlib.md5(str(self.config / "qsbar/shell.qml").encode()).hexdigest()
-        self.settings = self.tmp / f"state/quickshell/by-shell/{shell}/settings.json"
+        self.settings = self.settings_file(self.config / "qsbar/shell.qml")
         self.settings.parent.mkdir(parents=True)
 
     def pick(self, **settings):
@@ -336,13 +349,7 @@ class Shelf(Wayland):
 
     def use(self, *steps, **settings):
         """What is on the shelf and the monitor it is open on, after each step."""
-        target = self.tmp / "qsbar"
-        shutil.copytree(REPO / "qsbar", target, dirs_exist_ok=True)
-        shutil.copy(REPO / "tests/qml/ShelfTest.qml", target / "shell.qml")
-        shell = hashlib.md5(str(target / "shell.qml").encode()).hexdigest()
-        saved = self.tmp / f"state/quickshell/by-shell/{shell}/settings.json"
-        saved.parent.mkdir(parents=True, exist_ok=True)
-        saved.write_text(json.dumps(settings))
+        target = self.copy("ShelfTest.qml", **settings)
         output = self.launch(target / "shell.qml", TEST_STEPS=" ".join(steps), **self.wayland)
         self.assertNotIn("TypeError", output)
         return [state.strip() for state in re.findall(r"SHELF (.*)$", output, re.M)]
@@ -556,16 +563,38 @@ class VolumeKeys(Wayland):
 
 
 class ShortcutNames(Qml):
+    def listed(self, user_lua=None):
+        """What Settings shows, as { list: { keys: name } }."""
+        shutil.copytree(REPO / "hypr", self.config / "hypr", dirs_exist_ok=True)
+        if user_lua is not None:
+            self.write("hypr/hyprland/user.lua", user_lua)
+        output = self.launch(self.copy("ShortcutsTest.qml") / "shell.qml", QT_QPA_PLATFORM="offscreen")
+        found = {"SHORTCUT": {}, "YOURS": {}}
+        for where, keys, name in re.findall(r"(SHORTCUT|YOURS) (.*?)=(.*)$", output, re.M):
+            found[where][keys] = name
+        return found
+
     def test_every_shortcut_has_a_name(self):
-        shutil.copytree(REPO / "hypr", self.config / "hypr")
-        target = self.tmp / "qsbar"
-        shutil.copytree(REPO / "qsbar", target)
-        shutil.copy(REPO / "tests/qml/ShortcutsTest.qml", target / "shell.qml")
-        output = self.launch(target / "shell.qml", QT_QPA_PLATFORM="offscreen")
-        names = dict(re.findall(r"SHORTCUT (.*?)=(.*)$", output, re.M))
+        names = self.listed()["SHORTCUT"]
         self.assertEqual(names["Volume Up"], "Increase volume")
         self.assertEqual(names["Super + I"], "Toggle settings")
         self.assertEqual([name for name in names.values() if "(" in name and '"' in name], [])
+
+    def test_mine_are_there_too(self):
+        # As shipped it only has examples.
+        self.assertEqual(self.listed()["YOURS"], {})
+        found = self.listed(
+            """hl.bind("super + shift + F9", hl.dsp.exec_cmd("kitty -1 ncdu")) -- how full the disk is
+-- hl.bind("SUPER + F8", hl.dsp.exec_cmd("nothing"))
+hl.unbind("SUPER + O")
+hl.unbind("SUPER + Q") -- closed it by accident
+hl.bind("SUPER + O", hl.dsp.exec_cmd("mpv"))
+"""
+        )
+        self.assertEqual(found["YOURS"], {"Super + Shift + F9": "kitty -1 ncdu", "Super + O": "mpv"})
+        self.assertEqual(found["SHORTCUT"]["Super + O"], "mpv")
+        self.assertNotIn("Super + Q", found["SHORTCUT"])
+        self.assertIn("Super + I", found["SHORTCUT"])
 
 
 class FirstWallpaper(Qml):

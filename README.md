@@ -64,7 +64,7 @@ Or pass an option directly:
 | `Super + M` | System menu |
 | `Super + L` | Lock the screen |
 
-The rest is in [`keybinds.lua`](hypr/hyprland/keybinds.lua).
+The rest is in [`keybinds.lua`](hypr/hyprland/keybinds.lua). To change one or add your own, use `~/.config/hypr/hyprland/user.lua`, which updates never touch.
 
   ![Terminal, file manager, notification, control center, overview, emoji picker, settings and wallpaper change](screenshots/demo.gif "Demo")
 <details>

@@ -167,6 +167,8 @@ MUTATIONS = [
     ("wallpaper replaced at every login", "qsbar/services/Wallpaper.qml", " || exit 0\n", "\n", "test_qml.FirstWallpaper.test_the_picture_i_chose_stays"),
     ("first wallpaper asked before awww is up", "qsbar/services/Wallpaper.qml", "for try in 1 2 3 4 5 6 7 8 9 10; do", "for try in; do", "test_qml.FirstWallpaper.test_the_first_login_gets_a_picture"),
     ("black desktop on the first login", "qsbar/services/Wallpaper.qml", "running: Settings.loaded", "running: false", "test_qml.FirstWallpaper.test_the_first_login_gets_a_picture"),
+    ("a key I took away still listed", "qsbar/modules/settings/KeybindsPage.qml", "pageRoot.own.unbound.indexOf(item.combo) === -1", "true", "test_qml.ShortcutNames.test_mine_are_there_too"),
+    ("my keybinds overwritten by the update", "install.sh", "hypr/hyprland/user.lua\n", "", "test_install.Update.test_keeps_local_configs"),
     ("lock screen without the picture of the desktop", "quicklock/config/PathPicker.qml", 'done; " + root.otherwise', 'done"', "test_qml.LockWallpaper.test_the_one_of_the_desktop_until_there_is_another"),
     ("my own wallpaper shipped to everybody", "quicklock/quicklock.json", '"wallpaper": ""', '"wallpaper": "/dev/null"', "test_qml.LockWallpaper.test_the_one_of_the_desktop_until_there_is_another"),
     ("tray order not saved", "qsbar/services/TrayLayout.qml", "        Settings.trayOrder = order;\n", "", "test_qml.TrayDrag.test_reorder_is_saved"),

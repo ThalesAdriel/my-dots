@@ -9,8 +9,11 @@ import "root:/components"
 Column {
     id: pageRoot
 
-    readonly property string keybindsPath: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/hypr/hyprland/keybinds.lua"
+    readonly property string hyprDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/hypr/hyprland"
+    readonly property string keybindsPath: pageRoot.hyprDir + "/keybinds.lua"
+    readonly property string ownPath: pageRoot.hyprDir + "/user.lua"
     readonly property var categoryOrder: [
+        "Yours",
         "Apps & Launchers",
         "Window Management",
         "Workspaces",
@@ -18,8 +21,11 @@ Column {
         "Screenshots & Power"
     ]
 
-    property var entries: []
-    property bool loaded: false
+    // What each file has, null until it is read. The binds of user.lua, and the keys it takes away from keybinds.lua.
+    property var shipped: null
+    property var own: null
+    readonly property bool loaded: pageRoot.shipped !== null && pageRoot.own !== null
+    readonly property var entries: pageRoot.loaded ? pageRoot.own.binds.concat(pageRoot.shipped.filter(item => pageRoot.own.unbound.indexOf(item.combo) === -1)) : []
     property string loadError: ""
 
     readonly property string localNeedle: filterField.text.trim().toLowerCase()
@@ -146,7 +152,8 @@ Column {
         };
         if (map[t] !== undefined)
             return map[t];
-        return t;
+        // Typed by hand in user.lua, where Hyprland takes them in any case.
+        return map[t.toUpperCase()] || t;
     }
 
     function parseCombo(rawExpr: string): string {
@@ -293,7 +300,7 @@ Column {
             return { action: "Send window to scratchpad", category: "Workspaces" };
 
         // Generic fallbacks for user-added binds
-        const runMatch = /^(?:run|launcher)\(\s*"([^"]+)"\s*\)$/.exec(expr);
+        const runMatch = /^(?:run|launcher|hl\.dsp\.exec_cmd)\(\s*"([^"]+)"\s*\)$/.exec(expr);
         if (runMatch)
             return { action: runMatch[1], category: "Apps & Launchers" };
 
@@ -335,7 +342,7 @@ Column {
                 continue;
             }
 
-            const bindMatch = /^hl\.bind\((.*)\)\s*$/.exec(line);
+            const bindMatch = /^hl\.bind\((.*)\)\s*(?:--.*)?$/.exec(line);
             if (!bindMatch)
                 continue;
 
@@ -356,6 +363,15 @@ Column {
         }
 
         return result;
+    }
+
+    function parseOwn(text: string): void {
+        pageRoot.own = {
+            binds: pageRoot.parseKeybinds(text).map(item => Object.assign(item, {
+                    category: "Yours"
+                })),
+            unbound: text.split(/\r?\n/).map(line => /^\s*hl\.unbind\((.*)\)\s*(?:--.*)?$/.exec(line)).filter(match => match).map(match => pageRoot.parseCombo(match[1]))
+        };
     }
 
     spacing: 18
@@ -404,6 +420,11 @@ Column {
         text: pageRoot.localNeedle !== "" ? "No shortcuts match \"" + filterField.text.trim() + "\"." : "No keybinds found in keybinds.lua."
     }
 
+    ButtonRow {
+        label: "Change or add keybinds in user.lua"
+        onTriggered: Quickshell.execDetached(["kitty", "-1", "vis", pageRoot.ownPath])
+    }
+
     Repeater {
         model: pageRoot.sections
 
@@ -438,9 +459,9 @@ Column {
                     readonly property string searchText: bindRow.modelData.combo + " " + bindRow.modelData.action
                     readonly property bool hit: SettingsContext.shows(bindRow, bindRow.searchText)
                     readonly property bool shown: SettingsContext.searching ? bindRow.hit : pageRoot.matchesLocal(bindRow.modelData)
-                    readonly property var keyParts: bindRow.modelData.combo.split(" + ")
 
-                    width: parent.width
+                    // Out of its parent already while the list is built again, after a change in one of the files.
+                    width: parent ? parent.width : 0
                     height: bindRow.shown ? 32 : 0
                     visible: bindRow.shown
 
@@ -458,44 +479,29 @@ Column {
                         font.pixelSize: Theme.fontSizeSmall
                     }
 
-                    Row {
+                    KeyCaps {
                         id: keysRow
 
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-
-                        Repeater {
-                            model: bindRow.keyParts
-
-                            delegate: Rectangle {
-                                id: keycap
-
-                                required property string modelData
-
-                                width: capText.implicitWidth + 12
-                                height: 22
-                                radius: Theme.radius
-                                color: Theme.fillTrack
-                                border.width: 1
-                                border.color: Theme.cardBorder
-
-                                Text {
-                                    id: capText
-
-                                    anchors.centerIn: parent
-                                    text: keycap.modelData
-                                    textFormat: Text.PlainText
-                                    color: Theme.textPrimary
-                                    font.family: Theme.monoFamily
-                                    font.pixelSize: Theme.fontSizeSmall - 1
-                                }
-                            }
-                        }
+                        combo: bindRow.modelData.combo
                     }
                 }
             }
         }
+    }
+
+    FileView {
+        id: ownFile
+
+        path: pageRoot.ownPath
+        blockLoading: true
+        watchChanges: true
+        printErrors: false
+
+        onFileChanged: ownFile.reload()
+        onLoaded: pageRoot.parseOwn(ownFile.text())
+        onLoadFailed: pageRoot.parseOwn("")
     }
 
     FileView {
@@ -509,15 +515,13 @@ Column {
         onFileChanged: keybindsFile.reload()
 
         onLoaded: {
-            pageRoot.entries = pageRoot.parseKeybinds(keybindsFile.text());
+            pageRoot.shipped = pageRoot.parseKeybinds(keybindsFile.text());
             pageRoot.loadError = "";
-            pageRoot.loaded = true;
         }
 
         onLoadFailed: {
-            pageRoot.entries = [];
+            pageRoot.shipped = [];
             pageRoot.loadError = "Could not read " + pageRoot.keybindsPath;
-            pageRoot.loaded = true;
         }
     }
 }
