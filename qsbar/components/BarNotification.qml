@@ -5,8 +5,8 @@ import Quickshell.Services.Notifications
 import "root:/config"
 import "root:/services"
 
-// The toast as part of the bar rather than a card of its own.
-Rectangle {
+// The toast as part of the bar rather than a card of its own. The surface the toasts share paints the background and the outline for all of them.
+Item {
     id: root
 
     required property var notification
@@ -126,11 +126,6 @@ Rectangle {
     readonly property int iconSize: 34
 
     implicitHeight: Math.max(Math.max(textColumn.implicitHeight, root.showIcon ? root.iconSize : 0) + root.verticalPadding * 2, Settings.notificationHeight)
-
-    // The surface the toasts share paints the background for all of them.
-    color: "transparent"
-    border.color: Theme.urgent
-    border.width: root.critical ? 1 : 0
 
     // First child, so the buttons and the chevron sit over it and the pill only takes the clicks that missed them.
     MouseArea {

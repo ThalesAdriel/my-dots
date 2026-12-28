@@ -52,6 +52,9 @@ Singleton {
     // The panels welded to the bar bring their own entrance, sliding down out from under it behind their own clip.
     readonly property string popupLayerNamespace: Settings.panelBlur ? "qsbar-blur-panel" : "qsbar-panel"
 
+    // The toasts that hang from the bar have its blur, and their own name because their surface is as wide as the screen and has to appear in place.
+    readonly property string toastLayerNamespace: Settings.panelBlur || Settings.barBlur ? "qsbar-blur-toast" : "qsbar-toast"
+
     readonly property color cardBorder: Qt.rgba(1, 1, 1, 0.18)
     readonly property int cardRadius: Settings.panelRadius
 

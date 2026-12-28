@@ -92,7 +92,7 @@ hl.layer_rule({
 
 hl.layer_rule({
 	name = "qsbar-blur",
-	match = { namespace = "^qsbar-blur(-popups|-panel)?$" },
+	match = { namespace = "^qsbar-blur(-popups|-panel|-toast)?$" },
 	blur = true,
 	xray = true,
 	ignore_alpha = 0.1,
@@ -108,4 +108,11 @@ hl.layer_rule({
 	name = "qsbar-panel",
 	match = { namespace = "^qsbar(-blur)?-panel$" },
 	no_anim = true,
+})
+
+-- As wide as the screen, so the zoom of the others would pull it away from its corner.
+hl.layer_rule({
+	name = "qsbar-toast",
+	match = { namespace = "^qsbar(-blur)?-toast$" },
+	animation = "fade",
 })

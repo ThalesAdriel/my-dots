@@ -28,20 +28,33 @@ Scope {
     readonly property bool integrated: Settings.notificationStyle === "integrated"
 
     // Blur follows whichever surface the toast belongs to.
-    WlrLayershell.namespace: root.integrated ? Theme.barLayerNamespace : Theme.panelLayerNamespace
+    WlrLayershell.namespace: root.integrated ? Theme.toastLayerNamespace : Theme.panelLayerNamespace
 
     readonly property int cardWidth: Settings.notificationWidth
 
     // The flare that joins the block to the bar.
     readonly property int fillet: root.integrated && Settings.outerCorners ? Settings.outerCornerRadius : 0
 
-    // Same corner as the bell and the control centre it belongs to.
+    // How far up the rounded corners of a bar without flares start.
+    readonly property int barCorner: root.integrated && !Settings.outerCorners ? Settings.barRadius : 0
+
+    // The block and the bar are one shape, so something critical outlines both.
+    readonly property bool critical: {
+        for (const toast of stack.children) {
+            if (toast.critical === true)
+                return true;
+        }
+        return false;
+    }
+
+    // Same corner as the bell and the control centre it belongs to, and as wide as the bar for the outline to follow it.
     anchors {
         top: true
+        left: root.integrated
         right: true
     }
 
-    margins.top: root.integrated ? 0 : Settings.panelGap
+    margins.top: root.integrated ? -root.barCorner : Settings.panelGap
     margins.right: root.integrated ? 0 : 8
 
     exclusiveZone: 0
@@ -56,11 +69,22 @@ Scope {
     property int heldHeight: 0
     readonly property int slack: 240
 
-    function hold(): void {
-        const needed = Math.ceil(surface.implicitHeight);
-        if (needed > root.heldHeight)
-            root.heldHeight = root.heldHeight > 0 ? needed + root.slack : needed;
+    // For all the toasts once they are open.
+    readonly property int needed: {
+        let height = 0;
+        for (const toast of stack.children) {
+            if (toast.fullHeight !== undefined)
+                height += toast.fullHeight + stack.spacing;
+        }
+        return height > 0 ? Math.ceil(height) + root.barCorner + outline.thickness : 0;
     }
+
+    function hold(): void {
+        if (root.needed > root.heldHeight)
+            root.heldHeight = root.heldHeight > 0 ? root.needed + root.slack : root.needed;
+    }
+
+    onNeededChanged: root.hold()
 
     onVisibleChanged: {
         if (!root.visible)
@@ -72,14 +96,6 @@ Scope {
         item: surface
     }
 
-    Connections {
-        target: surface
-
-        function onImplicitHeightChanged(): void {
-            root.hold();
-        }
-    }
-
     // The block itself, inset from the screen edge by the width of its own flare.
     Item {
         id: surface
@@ -87,6 +103,7 @@ Scope {
         anchors.right: parent.right
         anchors.rightMargin: root.fillet
         anchors.top: parent.top
+        anchors.topMargin: root.barCorner
 
         width: root.cardWidth
         implicitHeight: stack.implicitHeight
@@ -132,6 +149,14 @@ Scope {
                     property bool dismissOnFinish: false
                     property bool dropped: false
 
+                    readonly property real fullHeight: card.implicitHeight
+
+                    // Not before there is a window to see it in.
+                    property bool created: false
+                    readonly property bool open: wrapper.created && root.backingWindowVisible
+
+                    readonly property bool critical: wrapper.open && !wrapper.closing && card.item.critical
+
                     // Where the card comes in from.
                     readonly property real slideX: root.integrated ? 0 : wrapper.width
                     readonly property real slideY: root.integrated ? -14 : 0
@@ -145,7 +170,9 @@ Scope {
                     }
 
                     width: stack.width
-                    height: wrapper.closing ? 0 : card.implicitHeight
+
+                    // Integrated ones come down from the bar like its panels.
+                    height: wrapper.closing || (root.integrated && !wrapper.open) ? 0 : wrapper.fullHeight
                     clip: true
 
                     Behavior on height {
@@ -252,7 +279,11 @@ Scope {
                         opacity: card.opacity
                     }
 
-                    Component.onCompleted: entrance.start()
+                    Component.onCompleted: wrapper.created = true
+                    onOpenChanged: {
+                        if (wrapper.open)
+                            entrance.start();
+                    }
                     onClosingChanged: {
                         if (wrapper.closing)
                             exit.start();
@@ -347,6 +378,26 @@ Scope {
             size: root.fillet
             fillColor: Theme.barBackground
             centreRight: false
+        }
+    }
+
+    BarOutline {
+        id: outline
+
+        width: parent.width
+        y: root.barCorner
+        block: surface
+        fillet: root.fillet
+        barCorner: root.barCorner
+        hasBar: Monitors.bar.includes(root.screen)
+
+        opacity: root.integrated && root.critical ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.durationFast
+            }
         }
     }
         }

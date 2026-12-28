@@ -1186,6 +1186,122 @@ class Toggles(Qml):
         self.assertIn("LEFT null", output)
 
 
+class CriticalToast(Wayland):
+    """A critical notification outlines the bar and itself in red, as the one shape they are."""
+
+    monitors = 2
+
+    def use(self, **settings):
+        target = self.copy("ToastTest.qml", barColor="#ffffff", barOpacity=1, **settings)
+        self.swap(target / "modules/NotificationPopups.qml", "    LazyLoader {\n", "    property alias window: windowLoader.item\n\n    LazyLoader {\n")
+        output = self.launch(target / "shell.qml", TEST_IMAGES=str(self.tmp), **self.wayland)
+        self.assertNotRegex(output, r"(Type|Range|Reference)Error")
+        self.pictures = {name: rest.split() for name, rest in re.findall(r"PICTURE (\w+) (.*)$", output, re.M)}
+        self.frames = [tuple(float(value) for value in frame.split()) for frame in re.findall(r"FRAME (.*)$", output, re.M)]
+
+    def drawn(self, name):
+        """The places in red and the ones in white, which is the bar, and the size of the picture."""
+        magic, width, height, _, pixels = (self.tmp / f"{name}.ppm").read_bytes().split(maxsplit=4)
+        self.assertEqual(magic, b"P6")
+        width, height = int(width), int(height)
+        pixels = pixels[-width * height * 3:]
+        red, white = set(), set()
+        for i in range(width * height):
+            r, g, b = pixels[i * 3:i * 3 + 3]
+            if r - g > 50:
+                red.add((i % width, i // width))
+            elif min(r, g, b) > 200:
+                white.add((i % width, i // width))
+        return red, white, width, height
+
+    @staticmethod
+    def spread(start, inside, steps):
+        reached, edge = {start}, [start]
+        while edge:
+            x, y = edge.pop()
+            for dx, dy in steps:
+                place = (x + dx, y + dy)
+                if place not in reached and inside(place):
+                    reached.add(place)
+                    edge.append(place)
+        return reached
+
+    def assertOutlined(self, name, bar, bottom):
+        """One line from side to side, below the bar and the block, with nothing of the block outside it."""
+        red, white, width, height = self.drawn(name)
+        straight, diagonal = [(0, 1), (1, 0), (0, -1), (-1, 0)], [(1, 1), (1, -1), (-1, 1), (-1, -1)]
+        line = self.spread(min(red), red.__contains__, straight + diagonal)
+        self.assertEqual({x for x, _ in line}, set(range(width)))
+        self.assertEqual([y for x, y in sorted(red) if x == 300], [bar])
+        self.assertEqual([y for x, y in sorted(red) if x == width - 200], [bottom])
+        self.assertIn((width - 200, bottom - 1), white)
+        outside = self.spread((300, height - 1), lambda place: 0 <= place[0] < width and 0 <= place[1] < height and place not in red, straight)
+        self.assertEqual(outside & white, set())
+        return red, width
+
+    def test_follows_the_bar(self):
+        self.use(panelRadius=7)
+        red, width = self.assertOutlined("alone", 0, 64)
+        self.assertEqual(width, 1280)
+        # Into the corner of the screen on the left, and up between the two curves on the right.
+        self.assertIn((0, 11), red)
+        self.assertIn((width - 1, 11), red)
+        self.assertEqual(min(y for x, y in red if x == width - 6), 2)
+        self.assertNotIn((width - 20, 0), red)
+        # Around the two while there are two, and gone with the critical one.
+        self.assertOutlined("both", 0, 128)
+        self.assertEqual(self.drawn("normal")[0], set())
+        self.assertEqual(self.pictures["normal"][2], "false")
+
+    def test_a_bar_with_round_corners(self):
+        self.use(panelRadius=13, barRadius=13, outerCorners=False)
+        red, _ = self.assertOutlined("alone", 13, 13 + 64)
+        self.assertIn((0, 3), red)
+        # Its corners are above where the toast starts.
+        self.assertEqual(self.pictures["alone"][4], "-13")
+
+    def test_a_monitor_without_the_bar(self):
+        for monitor in ("HEADLESS-1", "HEADLESS-2"):
+            with self.subTest(bar=monitor):
+                self.use(barMonitor=monitor)
+                red, _, width, _ = self.drawn("alone")
+                start = 0 if self.pictures["alone"][5] == monitor else width - 380 - 2 * 12
+                self.assertEqual({x for x, _ in red}, set(range(start, width)))
+
+    def test_square_corners(self):
+        self.use(panelRadius=0)
+        self.assertOutlined("alone", 0, 64)
+
+    def test_comes_down_with_the_toast(self):
+        self.use()
+        first = [frame for frame in self.frames if frame[0] == 1][:60]
+        heights = [height for _, _, height, _ in first]
+        self.assertEqual((heights[0], max(heights)), (0, 64))
+        self.assertTrue(any(0 < height < 64 for height in heights), heights)
+        for _, _, height, line in first:
+            self.assertFalse(line > 0.5 and height < 20, f"the line is ahead of the toast\n{first}")
+        # No bigger than it needs, and with room to spare only from the second one on.
+        self.assertEqual(self.pictures["alone"][1], "65")
+
+    def test_appears_in_place(self):
+        # The zoom Hyprland gives to the others is from the middle of the screen for one this wide.
+        rules = re.findall(r"hl\.layer_rule\(\{\n(.*?)\n\}\)", (REPO / "hypr/hyprland/rules.lua").read_text(), re.S)
+        for settings, blur in (({}, True), ({"panelBlur": False}, True), ({"panelBlur": False, "barBlur": False}, False)):
+            with self.subTest(settings=settings):
+                self.use(**settings)
+                namespace = self.pictures["alone"][3]
+                mine = "\n".join(rule for rule in rules if (match := re.search(r'namespace = "(.*?)"', rule)) and re.search(match[1], namespace))
+                self.assertIn('animation = "fade"', mine)
+                self.assertEqual("blur = true" in mine, blur)
+                self.assertNotIn("no_anim", mine)
+
+    def test_a_card_of_its_own_keeps_its_border(self):
+        self.use(notificationStyle="floating")
+        self.assertEqual(self.pictures["alone"][2], "false")
+        self.assertLess(int(self.pictures["alone"][0]), 500)
+        self.assertTrue(self.drawn("alone")[0])
+
+
 class RightClick(Wayland):
     def click(self, icon, devices="[]"):
         target = self.tmp / "qsbar"
