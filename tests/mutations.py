@@ -185,6 +185,8 @@ MUTATIONS = [
     ("asks for a new version each time", "qsbar/services/Updates.qml", "> 20 * 3600000", "> 0", "test_qml.NewVersions.test_once_a_day"),
     ("asks for a new version after a no", "qsbar/services/Updates.qml", "        if (Settings.updateCheck)\n", "", "test_qml.NewVersions.test_not_when_i_said_no"),
     ("a change of the CI as something new", "qsbar/services/Updates.qml", "            if (root.hiddenKinds.indexOf(change.kind) === -1)\n    ", "", "test_qml.NewVersions.test_what_is_new"),
+    ("welcome at every login", "qsbar/shell.qml", "running: Settings.firstRun", "running: true", "test_qml.FirstLogin.test_welcome_only_once"),
+    ("welcome teaches a key that does nothing", "qsbar/modules/settings/WelcomePage.qml", 'combo: "Super + V"', 'combo: "Super + J"', "test_qml.ShortcutNames.test_the_welcome_teaches_keys_that_exist"),
     ("a key I took away still listed", "qsbar/modules/settings/KeybindsPage.qml", "pageRoot.own.unbound.indexOf(item.combo) === -1", "true", "test_qml.ShortcutNames.test_mine_are_there_too"),
     ("my keybinds overwritten by the update", "install.sh", "hypr/hyprland/user.lua\n", "", "test_install.Update.test_keeps_local_configs"),
     ("the old installer goes on after the download", "install.sh", '    exec "$SCRIPT_DIR/$SELF" --update\n', "    run_update\n", "test_install.Upgrade.test_downloads_and_installs"),

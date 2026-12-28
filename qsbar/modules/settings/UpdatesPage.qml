@@ -141,4 +141,13 @@ Column {
             text: "Opens a terminal with ./install.sh --upgrade, which keeps your settings and user.lua, and a backup of what it replaces."
         }
     }
+
+    Group {
+        title: "Welcome"
+
+        ButtonRow {
+            label: "Show the first steps again"
+            onTriggered: UiState.settingsAsked("welcome")
+        }
+    }
 }

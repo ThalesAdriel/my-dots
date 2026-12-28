@@ -78,6 +78,8 @@ Item {
             return "settings/UpdatesPage.qml";
         case "advanced":
             return "settings/AdvancedPage.qml";
+        case "welcome":
+            return "settings/WelcomePage.qml";
         default:
             return "settings/AppearancePage.qml";
         }

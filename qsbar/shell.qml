@@ -7,6 +7,7 @@
 
 import QtQuick
 import Quickshell
+import "root:/config"
 import "root:/modules"
 import "root:/services"
 
@@ -53,6 +54,13 @@ ShellRoot {
     }
 
     BatteryWarnings {
+    }
+
+    // The first steps, once and over the desktop already in place.
+    Timer {
+        running: Settings.firstRun
+        interval: 1500
+        onTriggered: UiState.settingsAsked("welcome")
     }
 
     // The idle timeouts and game options go out to hypridle and Hyprland as files.

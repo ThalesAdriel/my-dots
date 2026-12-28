@@ -169,6 +169,9 @@ Singleton {
     // Set once settings.json has been read, or found missing and written.
     property bool loaded: false
 
+    // No settings.json yet, so nobody has been here before.
+    property bool firstRun: false
+
     property alias clockShowSeconds: adapter.clockShowSeconds
     property alias clockUse12Hour: adapter.clockUse12Hour
     property alias clockShowProgress: adapter.clockShowProgress
@@ -290,6 +293,7 @@ Singleton {
         // Only to put the file there the first time.
         onLoadFailed: {
             writeAdapter();
+            root.firstRun = true;
             root.loaded = true;
         }
 

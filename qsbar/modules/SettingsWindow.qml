@@ -15,6 +15,13 @@ Scope {
 
     // Exact 5 grouped sections + Advanced at the bottom, separated by horizontal dividers.
     readonly property var allPages: [
+        // Only listed after it was asked for
+        {
+            key: "welcome",
+            title: "Welcome",
+            glyph: Glyphs.hand,
+            dividerBefore: false
+        },
         // Group 1: Connectivity
         {
             key: "wifi",
@@ -150,9 +157,14 @@ Scope {
     readonly property bool showWifiPage: Settings.showAllHardwarePages || (Network.devices.length > 0 ? Network.wifiDevice !== null : scope.hwWifiDetected)
     readonly property bool showBluetoothPage: Settings.showAllHardwarePages || (Bluetooth.available && scope.hwBluetoothDetected)
 
+    // Until the window closes, so that the list does not move under the mouse on the way to another page.
+    property bool showWelcomePage: false
+
     readonly property var pages: {
         const list = [];
         for (const entry of scope.allPages) {
+            if (entry.key === "welcome" && !scope.showWelcomePage)
+                continue;
             if (entry.key === "wifi" && !scope.showWifiPage)
                 continue;
             if (entry.key === "bluetooth" && !scope.showBluetoothPage)
@@ -212,6 +224,8 @@ Scope {
         if (windowLoader.item)
             windowLoader.item.focusRoot();
         scope.query = "";
+        if (key === "welcome")
+            scope.showWelcomePage = true;
         scope.page = key;
     }
 
@@ -247,8 +261,10 @@ Scope {
             if (windowLoader.item)
                 windowLoader.item.focusRoot();
             scope.open = UiState.settingsOpen;
-            if (!scope.open)
+            if (!scope.open) {
+                scope.showWelcomePage = false;
                 Qt.callLater(gc);
+            }
         }
 
         function onSettingsAsked(page: string): void {

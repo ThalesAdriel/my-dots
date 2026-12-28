@@ -152,6 +152,21 @@ class Wayland(Qml):
     def sway(self, *command):
         return json.loads(self.run_ok(["swaymsg", "-r", *command], env=self.sway_env))
 
+    def windows(self):
+        nodes, found = [self.sway("-t", "get_tree")], []
+        while nodes:
+            node = nodes.pop()
+            nodes += node["nodes"] + node["floating_nodes"]
+            if node.get("app_id"):
+                found.append((node["app_id"], node["name"], node["focused"]))
+        return found
+
+    def assertWindows(self, *expected):
+        deadline = time.monotonic() + 8
+        while (windows := self.windows()) != list(expected):
+            self.assertLess(time.monotonic(), deadline, f"{windows}\n{self.log.read_text()}")
+            time.sleep(0.1)
+
     @staticmethod
     def stop(process):
         process.terminate()
@@ -161,9 +176,14 @@ class Wayland(Qml):
             process.kill()
             process.wait()
 
-    def start(self, shell):
+    def start(self, shell, first_login=False):
         """Opens a shell as shipped, in the background."""
-        shutil.copytree(REPO / shell, self.config / shell)
+        shutil.copytree(REPO / shell, self.config / shell, dirs_exist_ok=True)
+        # Without it the bar greets who has just arrived.
+        settings = self.settings_file(self.config / shell / "shell.qml")
+        if not first_login and not settings.exists():
+            settings.parent.mkdir(parents=True, exist_ok=True)
+            settings.write_text("{}")
         self.log = self.tmp / "qs.log"
         out = open(self.log, "w")
         self.addCleanup(out.close)
@@ -301,21 +321,6 @@ class SettingsWindow(Wayland):
     def settings(self, action):
         self.ask("settings", action)
 
-    def windows(self):
-        nodes, found = [self.sway("-t", "get_tree")], []
-        while nodes:
-            node = nodes.pop()
-            nodes += node["nodes"] + node["floating_nodes"]
-            if node.get("app_id"):
-                found.append((node["app_id"], node["name"], node["focused"]))
-        return found
-
-    def assertWindows(self, *expected):
-        deadline = time.monotonic() + 8
-        while (windows := self.windows()) != list(expected):
-            self.assertLess(time.monotonic(), deadline, f"{windows}\n{self.log.read_text()}")
-            time.sleep(0.1)
-
     def test_opens_and_closes(self):
         self.settings("toggle")
         self.assertWindows(("preferences-system", "Settings", True))
@@ -346,6 +351,16 @@ class SettingsWindow(Wayland):
         self.settings("toggle")
         time.sleep(1)
         self.assertWindows(("preferences-system", "Settings", False))
+
+
+class FirstLogin(Wayland):
+    def test_welcome_only_once(self):
+        process = self.start("qsbar", first_login=True)
+        self.assertWindows(("preferences-system", "Settings", True))
+        self.stop(process)
+        self.start("qsbar")
+        time.sleep(3)
+        self.assertWindows()
 
 
 class Shelf(Wayland):
@@ -575,8 +590,8 @@ class ShortcutNames(Qml):
         if user_lua is not None:
             self.write("hypr/hyprland/user.lua", user_lua)
         output = self.launch(self.copy("ShortcutsTest.qml") / "shell.qml", QT_QPA_PLATFORM="offscreen")
-        found = {"SHORTCUT": {}, "YOURS": {}}
-        for where, keys, name in re.findall(r"(SHORTCUT|YOURS) (.*?)=(.*)$", output, re.M):
+        found = {"SHORTCUT": {}, "YOURS": {}, "WELCOME": {}}
+        for where, keys, name in re.findall(r"(SHORTCUT|YOURS|WELCOME) (.*?)=(.*)$", output, re.M):
             found[where][keys] = name
         return found
 
@@ -585,6 +600,11 @@ class ShortcutNames(Qml):
         self.assertEqual(names["Volume Up"], "Increase volume")
         self.assertEqual(names["Super + I"], "Toggle settings")
         self.assertEqual([name for name in names.values() if "(" in name and '"' in name], [])
+
+    def test_the_welcome_teaches_keys_that_exist(self):
+        found = self.listed()
+        self.assertGreater(len(found["WELCOME"]), 5)
+        self.assertEqual([keys for keys in found["WELCOME"] if keys not in found["SHORTCUT"]], [])
 
     def test_mine_are_there_too(self):
         # As shipped it only has examples.

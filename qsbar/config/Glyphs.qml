@@ -87,6 +87,7 @@ Singleton {
     readonly property string openOutside: ""
     readonly property string angleUp: ""
     readonly property string download: "\uf019"
+    readonly property string hand: "\uf256"
 
     readonly property var workspaceNumerals: ({
         "1": "一",
