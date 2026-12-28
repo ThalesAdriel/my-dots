@@ -74,6 +74,8 @@ Item {
             return "settings/OcrPage.qml";
         case "startup":
             return "settings/AppsPage.qml";
+        case "updates":
+            return "settings/UpdatesPage.qml";
         case "advanced":
             return "settings/AdvancedPage.qml";
         default:

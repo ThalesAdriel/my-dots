@@ -148,6 +148,10 @@ Singleton {
     property alias wallpaperShuffle: adapter.wallpaperShuffle
     property alias wallpaperChangedAt: adapter.wallpaperChangedAt
 
+    // Looking for a new version when Settings opens, and when it last could.
+    property alias updateCheck: adapter.updateCheck
+    property alias updateCheckedAt: adapter.updateCheckedAt
+
     // The bar's keep awake button, one state for every screen's bar and kept across restarts.
     property alias keepAwake: adapter.keepAwake
     property alias trayOrder: adapter.trayOrder
@@ -265,6 +269,7 @@ Singleton {
         adapter.wallpaperResize = "crop";
         adapter.wallpaperEvery = 0;
         adapter.wallpaperShuffle = false;
+        adapter.updateCheck = true;
         adapter.clockShowSeconds = true;
         adapter.clockUse12Hour = false;
         adapter.clockShowProgress = false;
@@ -396,6 +401,9 @@ Singleton {
             property int wallpaperEvery: 0
             property bool wallpaperShuffle: false
             property double wallpaperChangedAt: 0
+
+            property bool updateCheck: true
+            property double updateCheckedAt: 0
 
             property bool keepAwake: true
             property var trayOrder: []

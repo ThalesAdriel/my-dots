@@ -787,6 +787,93 @@ echo "$2 $3" >> "{told}"
                     self.assertEqual((sunset, sunrise), ("18:00", "06:00"))
 
 
+class NewVersions(Qml):
+    """Settings on a computer that installed the dots from a clone, and what came out later."""
+
+    def git(self, *args, where=None):
+        env = {f"GIT_{who}_{what}": "a@b" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+        return self.run_ok(["git", "-c", "init.defaultBranch=main", *args], cwd=where or self.origin, env=self.env(**env)).strip()
+
+    def commit(self, *titles):
+        for title in titles:
+            self.git("commit", "-q", "--allow-empty", "-m", title)
+
+    def setUp(self):
+        super().setUp()
+        self.origin, self.clone = self.tmp / "origin", self.tmp / "my dots"
+        self.origin.mkdir()
+        self.git("init", "-q")
+        self.commit("feat: before all")
+        self.installed = self.git("rev-parse", "HEAD")
+        self.git("clone", "-q", str(self.origin), str(self.clone))
+        self.state = self.tmp / "state/my-dots/installed"
+        self.state.parent.mkdir(parents=True)
+        self.state.write_text(f"{self.installed}\n{self.clone}\n")
+        self.shell = self.copy("UpdatesTest.qml") / "shell.qml"
+
+    def updates(self, hours=48, **env):
+        output = self.launch(self.shell, QT_QPA_PLATFORM="offscreen", TEST_HOURS=str(hours), **env)
+        return json.loads(re.search(r"UPDATES (.*)", output).group(1))
+
+    def test_what_is_new(self):
+        self.commit("feat(bar): move the clock", "fix!: say it", "ci: run faster", "docs: fix a typo", "Something else")
+        found = self.updates()
+        self.assertEqual(found["changes"], ["|Something else", "fix|Say it", "feat|Move the clock"])
+        self.assertTrue(self.installed.startswith(found["version"]) and found["version"])
+        self.assertEqual((found["problem"], found["asked"]), ("", True))
+
+    def test_nothing_new(self):
+        self.commit("test: cover it")
+        self.assertEqual((found := self.updates())["changes"], [], found)
+        self.assertEqual(found["problem"], "")
+
+    def test_downloaded_but_not_installed(self):
+        self.commit("feat: new")
+        self.git("pull", "-q", where=self.clone)
+        self.assertEqual(self.updates(hours=1)["changes"], ["feat|New"])
+
+    def test_once_a_day(self):
+        self.commit("feat: new")
+        self.assertEqual(self.updates(hours=1)["changes"], [])
+        self.assertEqual(self.updates(hours=21)["changes"], ["feat|New"])
+
+    def test_not_when_i_said_no(self):
+        self.commit("feat: new")
+        found = self.updates(TEST_CHECK="no")
+        self.assertEqual((found["changes"], found["version"]), ([], ""))
+
+    def test_offline(self):
+        self.commit("feat: new")
+        self.updates()
+        self.origin.rename(self.tmp / "gone")
+        found = self.updates()
+        # What it already knew is still there, and it tries again the next time.
+        self.assertEqual((found["changes"], found["problem"], found["asked"]), (["feat|New"], "offline", False))
+
+    def test_what_is_wrong(self):
+        self.git("checkout", "-q", "--detach", where=self.clone)
+        self.assertEqual(self.updates()["problem"], "branch")
+        self.git("checkout", "-q", "main", where=self.clone)
+        self.state.write_text(f"{'0' * 40}\n{self.clone}\n")
+        self.assertEqual(self.updates()["problem"], "unknown")
+        shutil.rmtree(self.clone)
+        self.assertEqual(self.updates()["problem"], "gone")
+        self.state.unlink()
+        self.assertEqual(self.updates()["problem"], "none")
+
+    def test_the_button(self):
+        self.commit("feat: new")
+        (self.clone / "install.sh").write_text(f'#!/bin/sh\necho "$PWD $*" > "{self.tmp}/ran"\n')
+        (self.clone / "install.sh").chmod(0o755)
+        self.stub("kitty", 'exec "$@" < /dev/null\n')
+        self.updates(TEST_INSTALL="yes")
+        deadline = time.monotonic() + 5
+        while not (ran := self.tmp / "ran").exists() or not ran.read_text():
+            self.assertLess(time.monotonic(), deadline, "nothing was opened")
+            time.sleep(0.05)
+        self.assertEqual(ran.read_text(), f"{self.clone} --upgrade\n")
+
+
 class LockWallpaper(Qml):
     def shown(self, **settings):
         """The picture that the lock screen as shipped looks for, with these settings on top."""

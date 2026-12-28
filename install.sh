@@ -476,6 +476,15 @@ restart_desktop() {
     done
 }
 
+# For Settings to tell which version this is and what is new. Without git there is no version, only the folder.
+remember_version() {
+    state="${XDG_STATE_HOME:-$HOME/.local/state}/my-dots"
+    commit=""
+    [ ! -e "$SCRIPT_DIR/.git" ] || commit=$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null) || true
+    mkdir -p "$state"
+    printf '%s\n' "$commit" "$SCRIPT_DIR" > "$state/installed"
+}
+
 # Sync each top-level folder individually, so unrelated folders in $CONFIG_DIR are never touched.
 # Files removed from the repo are only cleaned up inside OWNED_DIRS.
 # Mode: "install" (a dated backup each time) or "update" (preserves LOCAL_CONFIGS, keeps only the last backup).
@@ -554,6 +563,7 @@ sync_dotfiles() {
         rmdir "$backup"
         return
     fi
+    remember_version
 
     if rmdir "$backup" 2>/dev/null; then
         echo "  nothing was replaced, no new backup"
@@ -858,7 +868,23 @@ run_update() {
     # The new version may need something that the one before did not.
     # shellcheck disable=SC2086
     missing=$(pacman -T $FONTS $SHELL_PKGS $APPS | tr '\n' ' ') || true
-    [ -z "$missing" ] || echo "Missing packages, run: sudo pacman -S --needed ${missing% }"
+    [ -n "$missing" ] || return 0
+    if [ "$ON_TERMINAL" = yes ] && confirm "Missing packages: ${missing% }. Install them now, along with the updates of the system?" yes; then
+        # shellcheck disable=SC2086
+        install_packages $missing
+    else
+        echo "Missing packages, run: sudo pacman -S --needed ${missing% }"
+    fi
+}
+
+# The new version comes with an installer of its own, and that is the one that goes on.
+run_upgrade() {
+    check_dotfiles
+    have git || die "git is not installed (run: sudo pacman -S git)"
+    [ -e "$SCRIPT_DIR/.git" ] || die "$SCRIPT_DIR was not cloned with git, so there is nowhere to download from"
+    echo "==> Downloading the newest version"
+    git -C "$SCRIPT_DIR" pull --ff-only || die "git could not update $SCRIPT_DIR, so nothing was changed"
+    exec "$SCRIPT_DIR/$SELF" --update
 }
 
 hyprland_option() {
@@ -1286,8 +1312,9 @@ menu() {
     echo "7) WhiteSur icon theme only"
     echo "8) Restore a backup"
     echo "9) Check this installation"
-    echo "10) Quit"
-    printf "Choose [1-10]: "
+    echo "10) Download the newest version and update"
+    echo "11) Quit"
+    printf "Choose [1-11]: "
     read -r choice
 
     case "$choice" in
@@ -1300,7 +1327,8 @@ menu() {
         7) run_theme ;;
         8) run_restore ;;
         9) run_check; exit 0 ;;
-        10) echo "Bye"; exit 0 ;;
+        10) run_upgrade ;;
+        11) echo "Bye"; exit 0 ;;
         *) die "invalid choice" ;;
     esac
 }
@@ -1321,6 +1349,7 @@ Run without arguments to open the interactive menu, or pass one option:
                Install the WhiteSur icon theme and use it. Asks for the color without one, which can be:
                $(color_names)
   --update     Update dotfiles, preserving local customizations and keeping one backup
+  --upgrade    Download the newest version first (git pull), then do the same as --update
   --restore    Put back the files saved in one of the ~/.config_backup_* folders
   --check      Look for missing packages, disabled services and config errors, without changing anything
   --dry-run [--update|--config|--full]
@@ -1367,6 +1396,7 @@ case "$option" in
     --greeter) run_greeter ;;
     --theme) run_theme "$color" ;;
     --update) run_update ;;
+    --upgrade) run_upgrade ;;
     --restore) run_restore ;;
     --check) run_check; exit 0 ;;
     "") menu ;;

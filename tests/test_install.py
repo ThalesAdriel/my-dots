@@ -102,6 +102,21 @@ class Update(InstallTest):
         self.stub("pacman", "printf 'tesseract\\nfuzzel\\n'; exit 127\n")
         self.assertIn("Missing packages, run: sudo pacman -S --needed tesseract fuzzel\n", self.install("--update"))
 
+    def test_offers_to_install_it_on_a_terminal(self):
+        log = self.tmp / "sudo.log"
+        self.stub("pacman", "printf 'tesseract\\nfuzzel\\n'; exit 127\n")
+        self.stub("sudo", f'echo "$*" >> "{log}"\n')
+        for answer, installed in ((b"\n", ["pacman -Syu --needed tesseract fuzzel"]), (b"n\n", [])):
+            with self.subTest(answer=answer):
+                log.write_text("")
+                master, slave = os.openpty()
+                subprocess.run(["sh", str(REPO / "install.sh"), "--update"], env=self.env(), input=answer, stdout=slave, timeout=60, check=True)
+                os.close(slave)
+                shown = os.read(master, 65536).decode()
+                os.close(master)
+                self.assertEqual([line for line in log.read_text().splitlines() if line.startswith("pacman")], installed)
+                self.assertEqual("Missing packages, run:" in shown, not installed)
+
     def test_keeps_local_configs(self):
         self.fill(PRESERVED)
         self.install("--update")
@@ -168,6 +183,91 @@ class Update(InstallTest):
         first = snapshot()
         self.install("--update")
         self.assertEqual(first, snapshot())
+
+
+class Upgrade(InstallTest):
+    """A clone of this repo, and what was published after it."""
+
+    def setUp(self):
+        super().setUp()
+        self.origin, self.clone = self.tmp / "origin", self.tmp / "my dots"
+        shutil.copytree(REPO, self.origin, ignore=shutil.ignore_patterns(".git", "*.jpg", "*.png", "*.gif", "__pycache__"))
+        self.git("init", "-q")
+        self.commit()
+        self.git("clone", "-q", str(self.origin), str(self.clone))
+        self.state = self.tmp / "state/my-dots/installed"
+
+    def env(self, **extra):
+        return super().env(**{f"GIT_{who}_{what}": "a@b" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}, **extra)
+
+    def git(self, *args, where=None):
+        return self.run_ok(["git", "-c", "init.defaultBranch=main", *args], cwd=where or self.origin).strip()
+
+    def commit(self, where=None):
+        self.git("add", "-A", where=where)
+        self.git("commit", "-q", "-m", "feat: new", where=where)
+        return self.git("rev-parse", "HEAD", where=where)
+
+    def publish(self):
+        """A new version, also of the installer itself."""
+        (self.origin / "kitty/kitty.conf").write_text("new version\n")
+        installer = self.origin / "install.sh"
+        installer.write_text(installer.read_text().replace('echo "DONE!"', 'echo "DONE BY THE NEW ONE"'))
+        return self.commit()
+
+    def assert_version(self, commit):
+        self.assertTrue(self.state.exists(), "the version was not written down")
+        self.assertEqual(self.state.read_text(), f"{commit}\n{self.clone}\n")
+
+    def upgrade(self, option="--upgrade"):
+        result = subprocess.run([str(self.clone / "install.sh"), option], env=self.env(), stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=60)
+        self.said = result.stdout + result.stderr
+        return result.returncode
+
+    def refused(self, why):
+        before = {p: p.read_bytes() for p in self.config.rglob("*") if p.is_file()}
+        self.assertEqual(self.upgrade(), 1, self.said)
+        self.assertIn(why, self.said)
+        self.assertEqual({p: p.read_bytes() for p in self.config.rglob("*") if p.is_file()}, before)
+
+    def test_downloads_and_installs(self):
+        self.write("hypr/hyprland/user.lua", MINE)
+        new = self.publish()
+        self.assertEqual(self.upgrade(), 0, self.said)
+        self.assertIn("DONE BY THE NEW ONE", self.said)
+        self.assertEqual((self.config / "kitty/kitty.conf").read_text(), "new version\n")
+        self.assert_mine(["hypr/hyprland/user.lua"])
+        self.assert_version(new)
+
+    def test_update_only_installs_what_is_here(self):
+        old = self.git("rev-parse", "HEAD", where=self.clone)
+        self.publish()
+        self.assertEqual(self.upgrade("--update"), 0, self.said)
+        self.assertNotEqual((self.config / "kitty/kitty.conf").read_text(), "new version\n")
+        # What Settings compares with what is online.
+        self.assert_version(old)
+
+    def test_dry_run_is_not_an_install(self):
+        self.assertEqual(self.upgrade("--dry-run"), 0, self.said)
+        self.assertFalse(self.state.exists())
+
+    def test_my_own_changes_are_not_lost(self):
+        self.publish()
+        (self.clone / "kitty/kitty.conf").write_text(MINE)
+        self.refused("so nothing was changed")
+        self.assertEqual((self.clone / "kitty/kitty.conf").read_text(), MINE)
+        # Not even to put them together, which is mine to do.
+        self.git("checkout", "-q", ".", where=self.clone)
+        (self.clone / "mpv/mpv.conf").write_text(MINE)
+        mine = self.commit(where=self.clone)
+        self.refused("so nothing was changed")
+        self.assertEqual(self.git("rev-parse", "HEAD", where=self.clone), mine)
+
+    def test_downloaded_without_git(self):
+        shutil.rmtree(self.clone / ".git")
+        self.refused("was not cloned with git")
+        self.assertEqual(self.upgrade("--update"), 0, self.said)
+        self.assert_version("")
 
 
 class Config(InstallTest):

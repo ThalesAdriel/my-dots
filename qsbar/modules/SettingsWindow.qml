@@ -128,12 +128,18 @@ Scope {
             glyph: Glyphs.apps,
             dividerBefore: false
         },
-        // Advanced
+        // Updates & Advanced
+        {
+            key: "updates",
+            title: "Updates",
+            glyph: Glyphs.download,
+            dividerBefore: true
+        },
         {
             key: "advanced",
             title: "Advanced",
             glyph: Glyphs.gear,
-            dividerBefore: true
+            dividerBefore: false
         }
     ]
 
@@ -234,6 +240,7 @@ Scope {
                 scope.query = "";
                 if (!scope.hwProbed && !hwProbe.running)
                     hwProbe.running = true;
+                Updates.opened();
             }
 
             // Whichever way it is closed, a text field still holding the focus gets to save before the window is torn down.
@@ -633,6 +640,18 @@ Scope {
                                                 font.pixelSize: Theme.fontSizeSmall
                                                 font.weight: entryCol.current ? Theme.fontWeightStrong : Theme.fontWeightNormal
                                                 elide: Text.ElideRight
+                                            }
+
+                                            // Something new to install.
+                                            Rectangle {
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: 10
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: 6
+                                                height: 6
+                                                radius: Theme.pill(6)
+                                                color: entryCol.current ? Theme.textPrimary : Theme.accent
+                                                visible: entryCol.modelData.key === "updates" && Updates.available
                                             }
 
                                             MouseArea {
