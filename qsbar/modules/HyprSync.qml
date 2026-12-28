@@ -79,12 +79,14 @@ Scope {
         onTriggered: root.sync()
     }
 
-    // Hold a systemd-logind idle inhibitor while Keep awake is active, released automatically on exit or toggle off.
+    // Holds a systemd-logind idle inhibitor while Keep awake is on. The cat ends with the bar, however it ends: anything
+    // else would stay behind and keep the computer awake for good.
     Process {
         id: systemdInhibitor
 
         running: Settings.loaded && Settings.keepAwake
-        command: ["sh", "-c", "if command -v systemd-inhibit >/dev/null 2>&1; then exec systemd-inhibit --what=idle --who=qsbar --why='Keep awake enabled' --mode=block sleep infinity; else exec sleep infinity; fi"]
+        stdinEnabled: true
+        command: ["sh", "-c", "if command -v systemd-inhibit >/dev/null 2>&1; then exec systemd-inhibit --what=idle --who=qsbar --why='Keep awake enabled' --mode=block cat; else exec cat; fi"]
     }
 
     // Usually symlinks into a dotfiles checkout, like monitors.lua.

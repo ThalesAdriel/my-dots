@@ -222,6 +222,8 @@ MUTATIONS = [
     ("bar waits for the shaders", "qsbar/qsbar", "timeout 3 qs", "timeout 20 qs", "test_install.NvidiaShaders.test_the_bar_does_not_wait_for_ever"),
     ("no bar without a cache folder", "qsbar/qsbar", '>"$mark" || :', '>"$mark"', "test_install.NvidiaShaders.test_the_bar_opens_even_if_the_mark_cannot_be_written"),
     ("shaders window stays", "qsbar/shaders.qml", "currentFrame > 5", "false", "test_qml.ShellStarts.test_the_shaders_are_drawn_and_it_leaves"),
+    ("kept awake after the bar is gone", "qsbar/modules/HyprSync.qml", "--mode=block cat;", "--mode=block sleep 60;", "test_qml.NothingLeftBehind.test_what_the_bar_started_ends_with_it"),
+    ("clipboard watched after the bar is gone", "qsbar/services/CopySound.qml", '"setpriv", "--pdeathsig", "TERM", ', "", "test_qml.NothingLeftBehind.test_what_the_bar_started_ends_with_it"),
 ]
 
 

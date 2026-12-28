@@ -255,7 +255,8 @@ Singleton {
     Process {
         id: watcher
 
-        command: ["wl-paste", "--watch", "printf", "clip\\n"]
+        // It would go on watching after the bar is gone.
+        command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--watch", "printf", "clip\\n"]
 
         stdout: SplitParser {
             onRead: {

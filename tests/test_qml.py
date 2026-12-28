@@ -363,6 +363,30 @@ class FirstLogin(Wayland):
         self.assertWindows()
 
 
+class NothingLeftBehind(Wayland):
+    def test_what_the_bar_started_ends_with_it(self):
+        pids = self.tmp / "pids"
+        # The command to hold it for comes after the options, as in the real one.
+        self.stub("systemd-inhibit", f'echo $$ >> "{pids}"\nwhile case $1 in --*) true ;; *) false ;; esac; do shift; done\n"$@"\n')
+        self.stub("wl-paste", f'[ "$1" = --watch ] || exit 0\necho $$ >> "{pids}"\nexec sleep 60\n')
+        settings = self.settings_file(self.config / "qsbar/shell.qml")
+        settings.parent.mkdir(parents=True)
+        settings.write_text(json.dumps({"keepAwake": True, "copySoundEnabled": True}))
+        bar = self.start("qsbar")
+        self.wait(lambda: pids.exists() and len(pids.read_text().split()) == 2, "they did not start")
+        started = [Path("/proc", pid) for pid in pids.read_text().split()]
+        self.assertTrue(all(process.exists() for process in started))
+        bar.kill()
+        bar.wait()
+        self.wait(lambda: not any(process.exists() for process in started), "still there without the bar")
+
+    def wait(self, done, problem):
+        deadline = time.monotonic() + 8
+        while not done():
+            self.assertLess(time.monotonic(), deadline, problem)
+            time.sleep(0.05)
+
+
 class Shelf(Wayland):
     """The bars of two monitors and the panel that comes down from one of them."""
 
