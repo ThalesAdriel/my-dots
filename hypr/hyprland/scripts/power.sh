@@ -1,8 +1,8 @@
 #!/bin/sh
 fail() {
-  [ -n "$1" ] && msg="$1" || msg="erro desconhecido"
+  [ -n "$1" ] && msg="$1" || msg="unknown error"
   command -v notify-send >/dev/null 2>&1 &&
-    notify-send -u critical -a "power.sh" "Falha em '${action}'" "$msg"
+    notify-send -u critical -a "power.sh" "Could not ${action}" "$msg"
   printf '%s: %s\n' "${0##*/}" "$msg" >&2
   exit 1
 }
@@ -35,6 +35,6 @@ suspend)
 poweroff | reboot) power ;;
 soft-reboot) exec systemctl soft-reboot ;;
 *)
-  fail "ação inválida: '$action' (use lock|suspend|poweroff|reboot|soft-reboot)"
+  fail "invalid action (use lock|suspend|poweroff|reboot|soft-reboot)"
   ;;
 esac

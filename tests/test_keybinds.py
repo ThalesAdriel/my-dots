@@ -82,6 +82,16 @@ echo "fake,backlight,$level,$level%,100"
         self.press("XF86MonBrightnessUp")
         self.assertIn("Brightness: 60%", (self.tmp / "notified").read_text())
 
+    def test_power_says_what_went_wrong(self):
+        for name in ("systemctl", "loginctl"):
+            self.stub(name, "echo Interactive authentication required >&2\nexit 1\n")
+        for args, said in ((["poweroff"], ["Could not poweroff", "Interactive authentication required"]), (["dance"], ["Could not dance", "invalid action (use lock|suspend|poweroff|reboot|soft-reboot)"])):
+            with self.subTest(args=args):
+                (self.tmp / "notified").unlink(missing_ok=True)
+                result = subprocess.run(["sh", str(HYPR / "scripts/power.sh"), *args], env=self.env(), text=True, capture_output=True, timeout=60)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual((self.tmp / "notified").read_text().splitlines()[-2:], said)
+
     def test_lock_with_and_without_hypridle(self):
         log = self.tmp / "locked"
         self.write("quicklock/quicklock", f'echo quicklock >> "{log}"\n')
