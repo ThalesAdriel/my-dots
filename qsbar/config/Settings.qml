@@ -65,7 +65,10 @@ Singleton {
     // The saved monitor arrangement, keyed by connector.
     property alias displayLayout: adapter.displayLayout
 
-    // Where the brightness slider was left on a machine with no backlight to read back from.
+    // How bright the picture of a screen is that cannot be dimmed itself, by connector and model.
+    property alias darkenedScreens: adapter.darkenedScreens
+
+    // The one for all the screens from before that. Only read to put it back.
     property alias gammaBrightness: adapter.gammaBrightness
 
     // Where a toast is drawn: "integrated" hangs it off the bar, "floating" is the detached card.
@@ -354,6 +357,7 @@ Singleton {
 
             property var displayLayout: ({})
 
+            property var darkenedScreens: ({})
             property int gammaBrightness: 100
 
             property string notificationStyle: "integrated"

@@ -6,38 +6,60 @@ import Quickshell
 import Quickshell.Io
 import "root:/config"
 
-// Everything that can be dimmed: the backlight of a laptop and the monitors that answer over DDC. Where there is neither, the picture itself.
+// Everything that can be dimmed: the backlight of a laptop, the monitors that answer over DDC and, for a screen that has neither, its picture.
 Singleton {
     id: root
 
     // Set while the control center is open.
     property bool watching: false
 
-    // What the last look found: { id, kind, bus, label, percent, maximum } each. The kind is "backlight", "ddc" or "gamma".
+    // What the last look found: { id, kind, bus, label, percent, maximum } each. The kind is "backlight", "ddc" or "picture".
     property var found: []
 
     // One per screen, with its level and set().
     readonly property var screens: dimmers.instances
     readonly property bool available: root.found.length > 0
 
-    // Why a monitor outside the laptop cannot be dimmed: "missing" without ddcutil, "restart" until the kernel has its module, "silent" when none of them answers.
+    // Why the light of a monitor outside the laptop cannot be changed: "missing" without ddcutil, "restart" until the kernel has its module,
+    // "picture" when it does not answer and "silent" when its picture cannot be darkened either.
     property string problem: ""
 
-    readonly property bool external: Quickshell.screens.some(screen => !/^(eDP|LVDS|DSI)/.test(screen.name))
+    readonly property bool external: Quickshell.screens.some(screen => root.isExternal(screen))
+
+    function isExternal(screen: var): bool {
+        return !/^(eDP|LVDS|DSI)/.test(screen.name);
+    }
+
+    // The names of the screens whose picture can be darkened, as far as they were asked.
+    property var possible: []
+
+    // What has to be darker than it is, as in "HDMI-A-1=70 DP-2=40".
+    readonly property string darkness: Quickshell.screens.map(screen => [screen.name, root.picture(screen)]).filter(([, percent]) => percent < 100).map(pair => pair.join("=")).join(" ")
+
+    function pictureKey(screen: var): string {
+        return screen.name + " " + screen.model;
+    }
+
+    function picture(screen: var): int {
+        return Settings.darkenedScreens[root.pictureKey(screen)] ?? 100;
+    }
 
     // Every question in one go. Only looking for monitors is slow, up to a second or two, and a laptop on its own does without it.
-    readonly property string probeScript: `command -v hyprctl >/dev/null 2>&1 && echo gamma
-brightnessctl -m -c backlight 2>/dev/null
+    readonly property string probeScript: `light=$(brightnessctl -m -c backlight 2>/dev/null) && echo "$light"
+if [ "$1" = true ] || [ -z "$light" ]; then
+    [ -z "$2" ] || python3 "$2" --list 2>/dev/null | sed "s/^/picture /"
+fi
 [ "$1" = true ] || exit 0
 command -v ddcutil >/dev/null 2>&1 || { echo missing; exit 0; }
 set -- /dev/i2c-*
 [ -e "$1" ] || { echo restart; exit 0; }
 ddcutil detect --terse 2>/dev/null | while IFS= read -r line; do
     case $line in
-    "Display "*) answers=yes ;;
+    "Display "*) answers=yes name=none ;;
     [!\\ ]*) answers= ;;
     *"I2C bus:"*) bus=\${line##*-} ;;
-    *"Monitor:"*) [ -z "$answers" ] || echo "ddc $bus $(ddcutil --bus "$bus" --terse getvcp 10 2>/dev/null) \${line#*Monitor:}" ;;
+    *DRM?connector:*) name=\${line##*card} ;;
+    *"Monitor:"*) [ -z "$answers" ] || echo "ddc $bus \${name#*-} $(ddcutil --bus "$bus" --terse getvcp 10 2>/dev/null) \${line#*Monitor:}" ;;
     esac
 done
 exit 0`
@@ -47,7 +69,8 @@ exit 0`
             lookTimer.restart();
             return;
         }
-        probe.command = ["sh", "-c", root.probeScript, "qsbar-brightness", String(root.external)];
+        // The one that is darkening a screen already says what it can do.
+        probe.command = ["sh", "-c", root.probeScript, "qsbar-brightness", String(root.external), root.darkness !== "" ? "" : darkener.program];
         probe.running = true;
     }
 
@@ -64,27 +87,54 @@ exit 0`
     function parse(text: string): void {
         const lines = text.split("\n");
         const next = [];
+        const connected = [];
 
         for (const line of lines) {
             const percent = root.backlightPercent(line);
             if (percent >= 0)
                 next.push({ id: "backlight", kind: "backlight", bus: "", label: "Built-in display", percent: percent, maximum: 100 });
 
-            const monitor = /^ddc (\d+) VCP 10 C (\d+) (\d+)\s+[^:]*:([^:]*)/.exec(line);
-            if (monitor)
-                next.push({ id: "ddc " + monitor[1], kind: "ddc", bus: monitor[1], label: monitor[4].replace(/\W+$/, "") || "Monitor", percent: root.ddcPercent(monitor[2], monitor[3]), maximum: Number(monitor[3]) });
+            const monitor = /^ddc (\d+) (\S+) VCP 10 C (\d+) (\d+)\s+[^:]*:([^:]*)/.exec(line);
+            if (monitor) {
+                next.push({ id: "ddc " + monitor[1], kind: "ddc", bus: monitor[1], label: monitor[5].replace(/\W+$/, "") || "Monitor", percent: root.ddcPercent(monitor[3], monitor[4]), maximum: Number(monitor[4]) });
+                connected.push(monitor[2]);
+            }
+
+            if (line.startsWith("picture "))
+                root.allow(line.slice(8));
         }
 
-        root.problem = lines.find(line => line === "missing" || line === "restart") || (root.external && !next.some(item => item.kind === "ddc") ? "silent" : "");
+        const lit = next.length > 0 && next[0].kind === "backlight";
+        const dark = Quickshell.screens.filter(screen => root.isExternal(screen) ? !connected.includes(screen.name) : !lit);
+        const pictures = dark.filter(screen => root.possible.includes(screen.name));
+        for (const screen of pictures) {
+            const key = root.pictureKey(screen);
+            next.push({ id: "picture " + key, kind: "picture", bus: key, label: screen.model.replace(/\W+$/, "") || screen.name, percent: 100, maximum: 100 });
+        }
 
-        if (next.length === 0 && lines.indexOf("gamma") !== -1)
-            next.push({ id: "gamma", kind: "gamma", bus: "", label: "Picture", percent: 100, maximum: 100 });
+        root.problem = lines.find(line => line === "missing" || line === "restart") || (!dark.some(root.isExternal) ? "" : dark.length > pictures.length ? "silent" : "picture");
 
         root.found = next;
+        root.brighten(Quickshell.screens.filter(screen => !dark.includes(screen)));
+    }
+
+    function allow(name: string): void {
+        if (!root.possible.includes(name))
+            root.possible = root.possible.concat(name);
     }
 
     // A dark picture from before the light itself could be changed, which nothing else would undo.
-    readonly property bool darkened: root.available && root.found[0].kind !== "gamma" && Settings.gammaBrightness !== 100
+    function brighten(screens: var): void {
+        const saved = Object.assign({}, Settings.darkenedScreens);
+        const old = screens.map(root.pictureKey).filter(key => key in saved);
+        for (const key of old)
+            delete saved[key];
+        if (old.length > 0)
+            Settings.darkenedScreens = saved;
+    }
+
+    // From when all the screens were darkened at once. hyprsunset would stay at it until the next login.
+    readonly property bool darkened: Settings.loaded && Settings.gammaBrightness !== 100
 
     onDarkenedChanged: {
         if (!root.darkened)
@@ -113,13 +163,12 @@ exit 0`
         property int percent: 0
 
         // A backlight at 1% is still a lit panel you can find the slider on.
-        readonly property int minimum: dimmer.kind === "gamma" ? 10 : 1
+        readonly property int minimum: dimmer.kind === "picture" ? 10 : 1
 
         // What the slider is holding mid drag.
         property int pending: -1
 
-        // hyprsunset has no getter for the gamma it is applying.
-        readonly property int level: dimmer.pending >= 0 ? dimmer.pending : dimmer.kind === "gamma" ? Settings.gammaBrightness : dimmer.percent
+        readonly property int level: dimmer.pending >= 0 ? dimmer.pending : dimmer.kind === "picture" ? Settings.darkenedScreens[dimmer.bus] ?? 100 : dimmer.percent
 
         onAboutChanged: dimmer.learn()
         Component.onCompleted: dimmer.learn()
@@ -149,7 +198,7 @@ exit 0`
         }
 
         function refresh(): void {
-            if (dimmer.kind === "gamma" || readProcess.running)
+            if (dimmer.kind === "picture" || readProcess.running)
                 return;
             readProcess.command = dimmer.kind === "ddc" ? ["ddcutil", "--bus", dimmer.bus, "--skip-ddc-checks", "--terse", "getvcp", "10"] : ["brightnessctl", "-m", "-c", "backlight"];
             readProcess.running = true;
@@ -204,12 +253,15 @@ exit 0`
                 }
 
                 const value = dimmer.pending;
+                if (dimmer.kind === "picture") {
+                    // The darkener follows what is saved.
+                    Settings.darkenedScreens = Object.assign({}, Settings.darkenedScreens, { [dimmer.bus]: value });
+                    dimmer.pending = -1;
+                    return;
+                }
+
                 setProcess.value = value;
-                if (dimmer.kind === "gamma") {
-                    // Remembered as it is applied rather than after, or a reload shows one number while the screen is at another.
-                    Settings.gammaBrightness = value;
-                    setProcess.command = ["hyprctl", "hyprsunset", "gamma", String(value)];
-                } else if (dimmer.kind === "ddc") {
+                if (dimmer.kind === "ddc") {
                     setProcess.command = ["ddcutil", "--bus", dimmer.bus, "--skip-ddc-checks", "--noverify", "setvcp", "10", String(Math.round(value * dimmer.maximum / 100))];
                 } else {
                     setProcess.command = ["brightnessctl", "-m", "-c", "backlight", "set", value + "%"];
@@ -225,15 +277,6 @@ exit 0`
             running: root.watching && dimmer.kind === "backlight" && dimmer.pending < 0
             repeat: true
             onTriggered: dimmer.refresh()
-        }
-
-        // hyprsunset comes up on its profile's gamma and starts from the same hyprland.start block.
-        Timer {
-            interval: 3000
-            running: dimmer.kind === "gamma" && Settings.gammaBrightness !== 100
-            repeat: false
-
-            onTriggered: Quickshell.execDetached(["hyprctl", "hyprsunset", "gamma", String(Settings.gammaBrightness)])
         }
     }
 
@@ -253,6 +296,37 @@ exit 0`
         stdout: StdioCollector {
             onStreamFinished: root.parse(this.text)
         }
+    }
+
+    // Only there while a picture is darker than it could be, and gone with the bar.
+    Process {
+        id: darkener
+
+        readonly property string program: Quickshell.shellPath("tools/darken.py")
+
+        function tell(): void {
+            darkener.write(root.darkness + "\n");
+        }
+
+        running: root.darkness !== ""
+        command: ["python3", darkener.program]
+        stdinEnabled: true
+        onStarted: darkener.tell()
+
+        stdout: SplitParser {
+            onRead: name => {
+                if (root.possible.includes(name))
+                    return;
+                root.allow(name);
+                if (!probe.running)
+                    lookTimer.restart();
+            }
+        }
+    }
+
+    onDarknessChanged: {
+        if (darkener.running)
+            darkener.tell();
     }
 
     // A monitor that was just plugged in needs a moment before it answers.
@@ -279,6 +353,8 @@ exit 0`
             screen.refresh();
     }
 
-    // One look at startup rather than on first open.
-    Component.onCompleted: root.look()
+    // One look at startup rather than on first open, once it is known what is being darkened.
+    readonly property bool ready: Settings.loaded
+
+    onReadyChanged: root.look()
 }

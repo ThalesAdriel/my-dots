@@ -607,7 +607,7 @@ class VolumeKeys(Wayland):
         self.assertIn("--volume\n", (self.tmp / "played").read_text())
 
 
-class BrightnessKeys(Wayland):
+class Lights(Wayland):
     """The keys and one slider, on the backlight of a laptop and a monitor that counts to 50. For each step: the level of each screen, the toast and what is wrong."""
 
     def setUp(self):
@@ -637,7 +637,8 @@ esac
 
 Display 1
    I2C bus:          /dev/i2c-4
-   DRM_connector:    card1-DP-3
+   DRM connector:    card1-HEADLESS-1
+   drm_connector_id: 787
    Monitor:          AOC:24G2W1G3-:QQLN8XA000009
 
 Display 2
@@ -646,6 +647,18 @@ Display 2
    Monitor:          XYZ:Projector:1
 """)
         (self.tmp / "i2c-4").touch()
+        # Whose picture can be darkened, and what was asked for. The real one is in test_darken.
+        self.pictures = self.tmp / "pictures"
+        self.pictures.touch()
+        self.stub("python3", f"""case $1 in *darken.py) ;; *) exit 1 ;; esac
+cat "{self.pictures}"
+[ "$2" != --list ] || {{ echo "list" >> "{self.asked}"; exit 0; }}
+trap 'echo "darken no more" >> "{self.asked}"; exit' TERM
+while IFS= read -r line; do echo "darken $line" >> "{self.asked}"; done
+""")
+
+    def darkened(self):
+        return [line for line in self.asked.read_text().splitlines() if line.startswith("darken")]
 
     def use(self, *steps, light="50", monitor="20", swaps=(), **settings):
         for file, level in ((self.light, light), (self.monitor, monitor)):
@@ -660,6 +673,8 @@ Display 2
         self.assertNotRegex(output, r"(Type|Range|Reference)Error")
         return [tuple(state.split(";")[1:]) for state in re.findall(r"STATE (.*)$", output, re.M)]
 
+
+class BrightnessKeys(Lights):
     def test_the_keys_move_both(self):
         start, up, held = self.use("up", "hold")
         self.assertEqual(start, ("Built-in display=50 24G2W1G3=40", "", ""))
@@ -700,24 +715,73 @@ Display 2
     def test_a_laptop_alone_does_not_look_for_monitors(self):
         states = self.use("up", swaps=(("^(eDP|", "^(HEADLESS|eDP|"),))
         self.assertEqual(states[-1], ("Built-in display=60", "Brightness: 60%", ""))
-        self.assertNotIn("ddcutil", self.asked.read_text())
+        self.assertNotRegex(self.asked.read_text(), "ddcutil|list")
 
     def test_monitors_that_cannot_be_dimmed(self):
         (self.tmp / "monitors").write_text("Display 1\n   I2C bus:          /dev/i2c-7\n   Monitor:          XYZ:Projector:1\n")
-        for name, swaps, problem in (
-            ("silent", (), "silent"),
+        for name, swaps, picture in (
+            ("silent", (), "picture"),
             ("missing", (("command -v ddcutil", "command -v ddcutil-is-not-here"),), "missing"),
             ("restart", ((f"{self.tmp}/i2c-*", f"{self.tmp}/no-i2c-*"),), "restart"),
         ):
             with self.subTest(name):
-                self.assertEqual(self.use(swaps=swaps)[0], ("Built-in display=50", "", problem))
-                # Without a backlight either, the picture is all there is.
-                self.assertEqual(self.use(light=None, swaps=swaps, gammaBrightness=70)[0], ("Picture=70", "", problem))
+                self.pictures.write_text("")
+                self.assertEqual(self.use(swaps=swaps)[0], ("Built-in display=50", "", name))
+                self.pictures.write_text("HEADLESS-1\n")
+                self.assertEqual(self.use(swaps=swaps)[0], ("Built-in display=50 Unknown=100", "", picture))
 
     def test_the_picture_goes_back_to_normal_once_the_light_changes(self):
         self.stub("hyprctl", f'echo "hyprctl $*" >> "{self.asked}"\n')
-        self.assertEqual(self.use("up", light=None, gammaBrightness=70)[-1][0], "24G2W1G3=50")
+        self.pictures.write_text("HEADLESS-1\n")
+        saved = {"HEADLESS-1 Unknown": 70, "DP-9 Another": 40}
+        # From before, when it was all the screens at once, and from when this monitor did not answer.
+        self.assertEqual(self.use("up", light=None, gammaBrightness=70, darkenedScreens=saved)[-1], ("24G2W1G3=50", "Brightness: 50%", ""))
         self.assertIn("hyprctl hyprsunset gamma 100\n", self.asked.read_text())
+        self.assertEqual(self.darkened(), ["darken HEADLESS-1=70", "darken no more"])
+        self.assertEqual(self.kept(), {"DP-9 Another": 40})
+
+    def kept(self):
+        return json.loads(self.settings_file(self.tmp / "qsbar/shell.qml").read_text())["darkenedScreens"]
+
+
+class DarkPictures(Lights):
+    """A laptop at work: its own light, and a second monitor that does not answer. To sway every model is "Unknown"."""
+
+    monitors = 2
+    laptop = (("^(eDP|", "^(HEADLESS-1|eDP|"),)
+
+    def setUp(self):
+        super().setUp()
+        (self.tmp / "monitors").write_text("Invalid display\n   I2C bus:          /dev/i2c-7\n   DRM connector:    card1-HEADLESS-2\n   Monitor:          XYZ:Office:1\n")
+        self.pictures.write_text("HEADLESS-1\nHEADLESS-2\n")
+
+    def test_the_keys_move_both(self):
+        states = self.use("down", "down", "up", swaps=self.laptop)
+        self.assertEqual([state[0] for state in states], [f"Built-in display={light} Unknown={picture}" for light, picture in ((50, 100), (40, 90), (30, 80), (40, 90))])
+        self.assertEqual({state[2] for state in states}, {"picture"})
+        self.assertEqual(self.darkened()[:3], ["darken HEADLESS-2=90", "darken HEADLESS-2=80", "darken HEADLESS-2=90"])
+
+    def test_the_slider_moves_only_its_screen(self):
+        states = self.use("drag:37", "drag:3", "drag:100", swaps=self.laptop)
+        # Never so dark that nobody finds the way back.
+        self.assertEqual([state[0].split("=")[-1] for state in states], ["100", "37", "10", "100"])
+        self.assertEqual({state[0].split()[1] for state in states}, {"display=50"})
+        self.assertEqual(self.darkened()[:2], ["darken HEADLESS-2=37", "darken HEADLESS-2=10"])
+        # Nothing stays behind for a picture that is as it always is.
+        self.assertEqual(self.darkened()[-1], "darken no more")
+
+    def test_as_dark_as_it_was_left(self):
+        saved = {"HEADLESS-2 Unknown": 60, "HEADLESS-2 Projector": 20}
+        states = self.use("up", swaps=self.laptop, darkenedScreens=saved)
+        self.assertEqual([state[0].split()[-1] for state in states], ["Unknown=60", "Unknown=70"])
+        self.assertEqual(self.darkened()[:2], ["darken HEADLESS-2=60", "darken HEADLESS-2=70"])
+        # Asking for a monitor twice makes Hyprland refuse it to everyone.
+        self.assertNotIn("list", self.asked.read_text())
+
+    def test_without_any_light_there_are_the_pictures(self):
+        (self.tmp / "monitors").write_text("")
+        self.assertEqual(self.use("down", light=None)[-1], ("Unknown=90 Unknown=90", "Brightness: 90%", "picture"))
+        self.assertEqual(sorted(self.darkened()[-1].split()), ["HEADLESS-1=90", "HEADLESS-2=90", "darken"])
 
 
 class ShortcutNames(Qml):

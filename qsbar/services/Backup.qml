@@ -19,7 +19,7 @@ Singleton {
     property var before: null
 
     // The monitors of this computer, and what was done when.
-    readonly property var onlyHere: ["barMonitor", "plankMonitor", "displayLayout", "gammaBrightness", "nightLightDecidedAt", "updateCheckedAt", "wallpaperChangedAt"]
+    readonly property var onlyHere: ["barMonitor", "plankMonitor", "displayLayout", "darkenedScreens", "gammaBrightness", "nightLightDecidedAt", "updateCheckedAt", "wallpaperChangedAt"]
 
     // A lock screen that asks a service of another computer may never open again.
     readonly property var notOfTheLock: ["pam"]

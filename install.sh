@@ -6,7 +6,7 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 SELF=$(basename "$0")
 
 # Dependencies that come in on their own (grim, slurp, libnotify, wl-clipboard via hyprshot/cliphist;
-# lua-lpeg via vis-lexers; polkit, upower, ffmpeg, adwaita-fonts via other packages) are not listed,
+# lua-lpeg via vis-lexers; python via mpv; polkit, upower, ffmpeg, adwaita-fonts via other packages) are not listed,
 # so pacman keeps them marked as dependencies and removes them together with what pulled them in.
 
 # ttf-jetbrains-mono-nerd already contains JetBrains Mono and the Nerd Font symbols.

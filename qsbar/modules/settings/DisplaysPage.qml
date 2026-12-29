@@ -35,9 +35,10 @@ Column {
 
     PanelMessage {
         readonly property var reasons: ({
-                missing: "The brightness of a monitor needs ddcutil. Run: sudo pacman -S ddcutil, and restart the computer.",
-                restart: "Restart the computer to be able to change the brightness of the monitor.",
-                silent: "The monitor does not let its brightness be changed from here. Some have an option for it in their own menu, called DDC/CI."
+                missing: "Without ddcutil the brightness of a monitor only darkens its picture. Run: sudo pacman -S ddcutil, and restart the computer.",
+                restart: "Until the computer is restarted, the brightness of a monitor only darkens its picture.",
+                picture: "A monitor does not let its light be changed from here, so its brightness darkens the picture instead. Some have an option for it in their own menu, called DDC/CI.",
+                silent: "The brightness of a monitor cannot be changed from here. Some have an option for it in their own menu, called DDC/CI."
             })
 
         width: parent.width
